@@ -2,7 +2,7 @@ import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
 import { pxToFontSz } from '../../coords.js';
 import { XML_ATTR_NAME } from '../../pptx/xml-attrs.js';
 import { boundsFromPx } from '../../pptx/sp-tree.js';
-import { xfrm } from '../../pptx/shapes.js';
+import { graphicFrameXfrm } from '../../pptx/shapes.js';
 import type { EmuBounds } from '../../pptx/shapes.js';
 import type { TextRun } from '../../text/measure.js';
 import { isTableCellRun } from '../../text/table-text.js';
@@ -72,7 +72,7 @@ function borderLine(name: typeof A.lnL, color: string, width = '12700'): XElemen
 }
 
 function buildCell(tc: TableCellData): XElement {
-  const tcPrChildren: XElement[] = [cellFill(!!tc.isHeader, !!tc.highlighted)];
+  const tcPrChildren: XElement[] = [];
   if (tc.highlighted) {
     tcPrChildren.push(
       borderLine(A.lnL, '0F62FE', '19050'),
@@ -81,10 +81,9 @@ function buildCell(tc: TableCellData): XElement {
       borderLine(A.lnB, '0F62FE', '19050'),
     );
   } else if (!tc.isHeader) {
-    tcPrChildren.push(
-      borderLine(A.lnB, 'E0E0E0'),
-    );
+    tcPrChildren.push(borderLine(A.lnB, 'E0E0E0'));
   }
+  tcPrChildren.push(cellFill(!!tc.isHeader, !!tc.highlighted));
 
   const textColor = tc.isHeader ? 'FFFFFF' : cssColorToHex(tc.color, '161616');
   const sz = String(pxToFontSz(tc.fontSize ?? (tc.isHeader ? 12 : 11)));
@@ -172,10 +171,13 @@ export function buildTableGraphicFrame(
         new XAttribute(NoNamespace.id, String(shapeId)),
         new XAttribute(XML_ATTR_NAME, options?.name ?? `Table ${shapeId}`),
       ),
-      new XElement(P.cNvGraphicFramePr, new XAttribute('noGrp', '1')),
+      new XElement(
+        P.cNvGraphicFramePr,
+        new XElement(A.graphicFrameLocks, new XAttribute('noGrp', '1')),
+      ),
       new XElement(P.nvPr),
     ),
-    xfrm(bounds),
+    graphicFrameXfrm(bounds),
     new XElement(
       A.graphic,
       new XElement(

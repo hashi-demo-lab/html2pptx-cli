@@ -9,6 +9,7 @@ import { RelationshipAllocator } from '../../src/pptx/relationships.js';
 import { addSlide, getFirstSlide } from '../../src/pptx/slide.js';
 import { SpTreeBuilder, boundsFromPx } from '../../src/pptx/sp-tree.js';
 import { buildSolidRoundRect } from '../../src/pptx/shapes.js';
+import { buildTableGraphicFrame } from '../../src/compositor/native-mappers/table.js';
 import { openTemplate, writePackage } from '../../src/pptx/template.js';
 import { validatePptxOutput } from '../../src/pptx/validate-output.js';
 
@@ -95,6 +96,38 @@ describe('validatePptxOutput', () => {
     const latinIndex = stdout.indexOf('latin');
     expect(solidFillIndex).toBeGreaterThan(-1);
     expect(latinIndex).toBeGreaterThan(solidFillIndex);
+  });
+
+  it('accepts native table graphic frames with cell borders and text', async () => {
+    const pkg = await openTemplate();
+    const pres = (await pkg.presentationPart())!;
+    const slide = await getFirstSlide(pres);
+    const relAlloc = await RelationshipAllocator.fromPackage(pkg);
+    const builder = await SpTreeBuilder.create(pkg, slide, relAlloc);
+    builder.appendShape(
+      buildTableGraphicFrame(
+        builder.getIdAllocator().allocate(),
+        boundsFromPx(64, 180, 600, 180),
+        {
+          rows: 2,
+          cols: 2,
+          cells: [
+            { row: 0, col: 0, text: 'Gap', isHeader: true },
+            { row: 0, col: 1, text: 'Risk', isHeader: true },
+            { row: 1, col: 0, text: 'No tests' },
+            { row: 1, col: 1, text: 'Critical', highlighted: true },
+          ],
+        },
+        { name: 'Gap table' },
+      ),
+    );
+    await builder.finalize();
+
+    const outPath = path.join(tmpDir, 'table.pptx');
+    await writePackage(pkg, outPath);
+
+    const result = await validatePptxOutput(outPath);
+    expect(result.ok, result.message).toBe(true);
   });
 
   it('accepts a multi-slide deck with parent-relative layout and media targets', async () => {

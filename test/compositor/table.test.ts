@@ -27,6 +27,7 @@ describe('table mapper', () => {
     );
 
     expect(frame.name).toBe(P.graphicFrame);
+    expect(frame.element(P.xfrm)).toBeDefined();
     const graphicData = frame.element(A.graphic)?.element(A.graphicData);
     expect(graphicData?.attribute('uri')?.value).toContain('table');
 
@@ -75,7 +76,8 @@ describe('table mapper', () => {
       ?.element(A.tcPr)
       ?.elements()
       .map((e) => e.name.localName);
-    expect(borderNames).toEqual(expect.arrayContaining(['lnL', 'lnR', 'lnT', 'lnB']));
+    expect(borderNames?.slice(0, 4)).toEqual(['lnL', 'lnR', 'lnT', 'lnB']);
+    expect(borderNames?.[4]).toBe('solidFill');
   });
 
   it('derives grid structure from measured th/td runs', () => {

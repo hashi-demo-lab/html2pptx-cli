@@ -34,6 +34,15 @@ export function xfrm(bounds: EmuBounds): XElement {
   );
 }
 
+/** p:graphicFrame transform — must use presentation xfrm, not a:xfrm under spPr. */
+export function graphicFrameXfrm(bounds: EmuBounds): XElement {
+  return new XElement(
+    P.xfrm,
+    new XElement(A.off, new XAttribute('x', String(bounds.x)), new XAttribute('y', String(bounds.y))),
+    new XElement(A.ext, new XAttribute('cx', String(bounds.cx)), new XAttribute('cy', String(bounds.cy))),
+  );
+}
+
 function roundRectGeom(cornerAdj?: number): XElement {
   const geom = new XElement(A.prstGeom, new XAttribute(NoNamespace.prst, 'roundRect'), new XElement(A.avLst));
   if (cornerAdj !== undefined) {
