@@ -1,18 +1,28 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type LaunchOptions, type Page } from 'playwright';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../coords.js';
+import { getLogger } from '../logging/logger.js';
 
 /** Chromium args for deterministic CI rendering */
 export const CI_CHROMIUM_ARGS = ['--disable-gpu', '--force-color-profile=srgb'] as const;
 
 const LAUNCH_TIMEOUT_MS = 60_000;
 
+export interface BrowserSessionOptions {
+  /** When false (default), block http(s):// requests in addition to out-of-dir file:// URLs. */
+  allowNetwork?: boolean;
+  /** Playwright channel (e.g. `'chromium'` for full Chrome headless vs headless-shell). */
+  channel?: LaunchOptions['channel'];
+}
+
 export class BrowserSession {
   private browser: Browser | null = null;
   private context: BrowserContext | null = null;
   private _page: Page | null = null;
+
+  constructor(private readonly options: BrowserSessionOptions = {}) {}
 
   get page(): Page {
     if (!this._page) {
@@ -29,10 +39,12 @@ export class BrowserSession {
         headless: true,
         args: [...CI_CHROMIUM_ARGS],
         timeout: LAUNCH_TIMEOUT_MS,
+        ...(this.options.channel ? { channel: this.options.channel } : {}),
       });
       this.context = await this.browser.newContext({
         viewport: { width: STAGE_WIDTH_PX, height: STAGE_HEIGHT_PX },
         deviceScaleFactor: 1,
+        serviceWorkers: 'block',
       });
       this._page = await this.context.newPage();
     } catch (err) {
@@ -51,6 +63,15 @@ export class BrowserSession {
 
     await page.route('**/*', async (route) => {
       const url = route.request().url();
+      if (url.startsWith('http://') || url.startsWith('https://')) {
+        if (!this.options.allowNetwork) {
+          await route.abort('blockedbyclient');
+          return;
+        }
+        await route.continue();
+        return;
+      }
+
       if (!url.startsWith('file://')) {
         await route.continue();
         return;
@@ -80,14 +101,15 @@ export class BrowserSession {
   }
 
   async close(): Promise<void> {
+    const log = getLogger().child({ component: 'BrowserSession' });
     await this._page?.close().catch((err) => {
-      console.debug(`BrowserSession: page close failed: ${(err as Error).message}`);
+      log.debug({ err: (err as Error).message }, 'page close failed');
     });
     await this.context?.close().catch((err) => {
-      console.debug(`BrowserSession: context close failed: ${(err as Error).message}`);
+      log.debug({ err: (err as Error).message }, 'context close failed');
     });
     await this.browser?.close().catch((err) => {
-      console.debug(`BrowserSession: browser close failed: ${(err as Error).message}`);
+      log.debug({ err: (err as Error).message }, 'browser close failed');
     });
     this._page = null;
     this.context = null;

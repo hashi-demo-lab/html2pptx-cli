@@ -98,25 +98,31 @@ function buildCell(tc: TableCellData): XElement {
   const pPrAttrs = [];
   const align = paragraphAlign(tc.align);
   if (align) pPrAttrs.push(new XAttribute('algn', align));
+  const paragraphChildren: XElement[] = [];
+  if (pPrAttrs.length > 0) {
+    paragraphChildren.push(new XElement(A.pPr, ...pPrAttrs));
+  }
+  paragraphChildren.push(
+    new XElement(
+      A.r,
+      new XElement(
+        A.rPr,
+        new XAttribute('lang', 'en-US'),
+        new XAttribute('sz', sz),
+        new XAttribute('dirty', '0'),
+        ...(parseInt(tc.weight ?? '400', 10) >= 600 ? [new XAttribute('b', '1')] : []),
+        new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, textColor))),
+      ),
+      new XElement(A.t, formatCellText(tc)),
+    ),
+    new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),
+  );
 
   return new XElement(
     A.tc,
     new XElement(A.txBody, new XElement(A.bodyPr, new XAttribute('anchor', 't')), new XElement(A.lstStyle), new XElement(
       A.p,
-      pPrAttrs.length > 0 ? new XElement(A.pPr, ...pPrAttrs) : undefined,
-      new XElement(
-        A.r,
-        new XElement(
-          A.rPr,
-          new XAttribute('lang', 'en-US'),
-          new XAttribute('sz', sz),
-          new XAttribute('dirty', '0'),
-          ...(parseInt(tc.weight ?? '400', 10) >= 600 ? [new XAttribute('b', '1')] : []),
-          new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, textColor))),
-        ),
-        new XElement(A.t, formatCellText(tc)),
-      ),
-      new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),
+      ...paragraphChildren,
     )),
     new XElement(A.tcPr, ...tcPrChildren),
   );

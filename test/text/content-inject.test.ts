@@ -8,6 +8,7 @@ import { navigateToSlide } from '../../src/browser/slide-nav.js';
 import {
   HERO_PILLARS_LABEL,
   INJECTED_CONTENT_CLASS,
+  SUPPRESS_BEFORE_CLASS,
   injectKnownContent,
 } from '../../src/text/content-inject.js';
 import { measureSlideText } from '../../src/text/measure.js';
@@ -49,13 +50,16 @@ describe.skipIf(!browserAvailable)('content inject (hero pillars)', () => {
         text: span.textContent,
         isFirstChild: parent?.firstElementChild === span,
         parentClass: parent?.className ?? '',
+        beforeContent: parent ? getComputedStyle(parent, '::before').content : '',
       };
     }, INJECTED_CONTENT_CLASS);
 
     expect(spanInfo).not.toBeNull();
     expect(spanInfo?.text).toBe(HERO_PILLARS_LABEL);
     expect(spanInfo?.parentClass).toContain('hero-pillars');
+    expect(spanInfo?.parentClass).toContain(SUPPRESS_BEFORE_CLASS);
     expect(spanInfo?.isFirstChild).toBe(true);
+    expect(spanInfo?.beforeContent).toBe('none');
 
     const result = await measureSlideText(page);
     const injectedRun = result.runs.find(

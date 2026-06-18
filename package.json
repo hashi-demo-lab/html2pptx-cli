@@ -19,25 +19,31 @@
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:unit": "vitest run --exclude test/integration/** --exclude test/browser/** --exclude test/render/** --exclude test/diff/full-slide.test.ts --exclude test/cli/convert.test.ts --exclude test/compositor/decompose.test.ts --exclude test/text/content-inject.test.ts --exclude test/text/measure.test.ts",
+    "test:unit": "vitest run --exclude 'test/integration/**' --exclude 'test/browser/**' --exclude 'test/render/**' --exclude 'test/diff/full-slide.test.ts' --exclude 'test/cli/convert.test.ts' --exclude 'test/compositor/decompose.test.ts' --exclude 'test/text/content-inject.test.ts' --exclude 'test/text/measure.test.ts'",
     "test:watch": "vitest",
     "pre-commit": "pre-commit run --all-files",
     "seed-template": "node scripts/seed-template.mjs",
+    "validate:ooxml": "node scripts/validate-ooxml.mjs",
     "postinstall": "playwright install chromium || true"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
+    "@xarsh/ooxml-validator": "^0.3.0",
+    "cacache": "^21.0.1",
     "cheerio": "^1.0.0",
     "commander": "^13.1.0",
+    "css-tree": "^3.2.1",
     "openxmlsdkts": "^1.0.11",
+    "pino": "^9.14.0",
     "pixelmatch": "^7.1.0",
     "playwright": "^1.51.0",
     "pngjs": "^7.0.0",
     "sharp": "^0.33.5"
   },
   "devDependencies": {
+    "@types/cacache": "^20.0.1",
     "@types/node": "^22.13.10",
     "@types/pngjs": "^6.0.5",
     "pptxgenjs": "^3.12.0",

@@ -1,5 +1,5 @@
 import type { Page } from 'playwright';
-import { PNG } from 'pngjs';
+import { cropPng, scalePngNearest } from '../png/process.js';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../coords.js';
 
 export interface ClipBounds {
@@ -12,6 +12,25 @@ export interface ClipBounds {
 export interface ScreenshotClipOptions {
   /** CSS scale applied to #stage before clipping (Pickles SETUP pattern) */
   scale?: number;
+}
+
+/**
+ * Caches one full #stage screenshot per slide DOM state.
+ * Call invalidate() after any capture-affecting DOM mutation.
+ */
+export class StageCapture {
+  private cached: Buffer | null = null;
+
+  invalidate(): void {
+    this.cached = null;
+  }
+
+  async getFullStage(page: Page): Promise<Buffer> {
+    if (!this.cached) {
+      this.cached = await screenshotStage(page);
+    }
+    return this.cached;
+  }
 }
 
 /** Hide elements by selector without affecting layout (text-exclusion precursor) */
@@ -52,28 +71,7 @@ export async function screenshotStage(page: Page): Promise<Buffer> {
   return stage.screenshot({ type: 'png' });
 }
 
-function cropPngBuffer(src: Buffer, x: number, y: number, width: number, height: number): Buffer {
-  const png = PNG.sync.read(src);
-  const cropped = new PNG({ width, height });
-  for (let row = 0; row < height; row += 1) {
-    const srcStart = ((y + row) * png.width + x) * 4;
-    const dstStart = row * width * 4;
-    png.data.copy(cropped.data, dstStart, srcStart, srcStart + width * 4);
-  }
-  return PNG.sync.write(cropped);
-}
-
-/**
- * Capture a clip region relative to #stage.
- * Uses a full-stage screenshot plus crop for reliable bounds handling.
- */
-export async function screenshotClip(
-  page: Page,
-  bounds: ClipBounds,
-  options: ScreenshotClipOptions = {},
-): Promise<Buffer> {
-  const scale = options.scale ?? 1;
-
+function normalizeClipBounds(bounds: ClipBounds): { x: number; y: number; width: number; height: number } {
   const x = Math.max(0, Math.min(Math.round(bounds.x), STAGE_WIDTH_PX - 1));
   const y = Math.max(0, Math.min(Math.round(bounds.y), STAGE_HEIGHT_PX - 1));
   const width = Math.min(Math.round(bounds.width), STAGE_WIDTH_PX - x);
@@ -83,29 +81,33 @@ export async function screenshotClip(
       `Invalid clip bounds ${JSON.stringify(bounds)} for ${STAGE_WIDTH_PX}×${STAGE_HEIGHT_PX} stage`,
     );
   }
+  return { x, y, width, height };
+}
 
-  const full = await screenshotStage(page);
-    const cropped = cropPngBuffer(full, x, y, width, height);
+/** Crop (and optionally scale) a full-stage PNG without re-screenshotting. */
+export async function clipStagePng(
+  fullStage: Buffer,
+  bounds: ClipBounds,
+  options: ScreenshotClipOptions = {},
+): Promise<Buffer> {
+  const { x, y, width, height } = normalizeClipBounds(bounds);
+  const scale = options.scale ?? 1;
+  const cropped = await cropPng(fullStage, x, y, width, height);
+  return scale === 1 ? cropped : scalePngNearest(cropped, scale);
+}
 
-    if (scale === 1) {
-      return cropped;
-    }
-
-    const src = PNG.sync.read(cropped);
-    const scaled = new PNG({ width: width * scale, height: height * scale });
-    for (let dy = 0; dy < scaled.height; dy += 1) {
-      for (let dx = 0; dx < scaled.width; dx += 1) {
-        const sx = Math.min(src.width - 1, Math.floor(dx / scale));
-        const sy = Math.min(src.height - 1, Math.floor(dy / scale));
-        const srcIdx = (sy * src.width + sx) * 4;
-        const dstIdx = (dy * scaled.width + dx) * 4;
-        scaled.data[dstIdx] = src.data[srcIdx];
-        scaled.data[dstIdx + 1] = src.data[srcIdx + 1];
-        scaled.data[dstIdx + 2] = src.data[srcIdx + 2];
-        scaled.data[dstIdx + 3] = src.data[srcIdx + 3];
-      }
-    }
-  return PNG.sync.write(scaled);
+/**
+ * Capture a clip region relative to #stage.
+ * When stageCapture is provided, reuses one full-stage screenshot per slide.
+ */
+export async function screenshotClip(
+  page: Page,
+  bounds: ClipBounds,
+  options: ScreenshotClipOptions = {},
+  stageCapture?: StageCapture,
+): Promise<Buffer> {
+  const full = stageCapture ? await stageCapture.getFullStage(page) : await screenshotStage(page);
+  return clipStagePng(full, bounds, options);
 }
 
 /** Expected PNG dimensions for a 1× stage screenshot */

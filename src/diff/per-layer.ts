@@ -4,9 +4,20 @@ import type { Page } from 'playwright';
 import type { XElement } from 'openxmlsdkts';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
+import sharp from 'sharp';
+import {
+  buildLayerDiffCacheKey,
+  getCachedLayerDiffRender,
+  isLayerDiffCacheEnabled,
+  putCachedLayerDiffRender,
+  resolveLayerDiffCacheDir,
+} from '../cache/layer-diff-cache.js';
+import { getLogger } from '../logging/logger.js';
+import { cropPng } from '../png/process.js';
 import { writeThrowawaySlide } from '../pptx/throwaway-slide.js';
 import { renderPptxToPngs, isRendererAvailable } from '../render/pptx-to-png.js';
 import { captureLayerReference } from '../compositor/raster.js';
+import type { StageCapture } from '../browser/capture.js';
 import type { Layer, LayerBounds } from '../compositor/layer.js';
 
 /** KTD13 default per-layer diff profile. */
@@ -20,6 +31,12 @@ export interface PerLayerDiffOptions {
   /** Fraction of differing pixels allowed (KTD13) */
   maxDiffPixelRatio?: number;
   timeoutMs?: number;
+  /** Reuse one full-stage screenshot per slide during browser reference capture. */
+  stageCapture?: StageCapture;
+  /** Override cacache root; `false` disables caching for this call. */
+  cacheDir?: string | false;
+  /** Explicitly enable/disable layer diff render cache. */
+  cache?: boolean;
 }
 
 export interface PerLayerDiffResult {
@@ -82,25 +99,20 @@ function cropRgba(src: PNG, width: number, height: number): Buffer {
   return out;
 }
 
-export function cropPngToBounds(pngBuffer: Buffer, bounds: LayerBounds): Buffer {
-  const src = PNG.sync.read(pngBuffer);
+export async function cropPngToBounds(pngBuffer: Buffer, bounds: LayerBounds): Promise<Buffer> {
+  const meta = await sharp(pngBuffer).metadata();
+  const srcWidth = meta.width ?? 0;
+  const srcHeight = meta.height ?? 0;
   const x = Math.max(0, Math.round(bounds.x));
   const y = Math.max(0, Math.round(bounds.y));
-  const width = Math.min(Math.round(bounds.width), src.width - x);
-  const height = Math.min(Math.round(bounds.height), src.height - y);
+  const width = Math.min(Math.round(bounds.width), srcWidth - x);
+  const height = Math.min(Math.round(bounds.height), srcHeight - y);
 
   if (width <= 0 || height <= 0) {
-    throw new Error(`Invalid crop bounds ${JSON.stringify(bounds)} for ${src.width}×${src.height} PNG`);
+    throw new Error(`Invalid crop bounds ${JSON.stringify(bounds)} for ${srcWidth}×${srcHeight} PNG`);
   }
 
-  const cropped = new PNG({ width, height });
-  for (let row = 0; row < height; row += 1) {
-    const srcStart = ((y + row) * src.width + x) * 4;
-    const dstStart = row * width * 4;
-    src.data.copy(cropped.data, dstStart, srcStart, srcStart + width * 4);
-  }
-
-  return PNG.sync.write(cropped);
+  return cropPng(pngBuffer, x, y, width, height);
 }
 
 export async function withTimeout<T>(
@@ -128,6 +140,45 @@ function timedOutLayerResult(): PerLayerDiffResult {
   return { pass: false, diffPixels: 0, totalPixels: 0, diffPixelRatio: 1, timedOut: true };
 }
 
+async function renderNativeCrop(
+  fragment: XElement | XElement[],
+  layer: Layer,
+  workDir: string,
+  options: PerLayerDiffOptions,
+): Promise<Buffer> {
+  const cacheEnabled = options.cache ?? (options.cacheDir !== false && isLayerDiffCacheEnabled());
+  const cacheDir = options.cacheDir === false ? undefined : (options.cacheDir ?? resolveLayerDiffCacheDir());
+  const cacheKey = buildLayerDiffCacheKey(fragment, layer.bounds);
+
+  if (cacheEnabled && cacheDir) {
+    const cached = await getCachedLayerDiffRender(cacheDir, cacheKey);
+    if (cached) {
+      return cached;
+    }
+  }
+
+  await fs.mkdir(workDir, { recursive: true });
+  const pptxPath = path.join(workDir, `layer-${layer.id}.pptx`);
+
+  await writeThrowawaySlide(fragment, pptxPath);
+  const pngPaths = await renderPptxToPngs(pptxPath, workDir);
+  const nativeFull = await fs.readFile(pngPaths[0]);
+  const nativeCrop = await cropPngToBounds(nativeFull, layer.bounds);
+
+  if (cacheEnabled && cacheDir) {
+    try {
+      await putCachedLayerDiffRender(cacheDir, cacheKey, nativeCrop);
+    } catch (err) {
+      getLogger().child({ component: 'per-layer-diff', layer: layer.id }).warn(
+        { err: (err as Error).message },
+        'layer diff cache write failed',
+      );
+    }
+  }
+
+  return nativeCrop;
+}
+
 /**
  * Render a native fragment via throwaway slide + pptx-to-png and compare to browser crop (KTD5).
  */
@@ -147,20 +198,14 @@ export async function diffNativeFragment(
   }
 
   try {
-    await fs.mkdir(workDir, { recursive: true });
-    const pptxPath = path.join(workDir, `layer-${layer.id}.pptx`);
-
-    const writeOutcome = await withTimeout(writeThrowawaySlide(fragment, pptxPath), remainingMs());
-    if (writeOutcome.timedOut) return timedOutLayerResult();
-
-    const renderOutcome = await withTimeout(renderPptxToPngs(pptxPath, workDir), remainingMs());
+    const renderOutcome = await withTimeout(renderNativeCrop(fragment, layer, workDir, options), remainingMs());
     if (renderOutcome.timedOut) return timedOutLayerResult();
-    const pngPaths = renderOutcome.value!;
+    const nativeCrop = renderOutcome.value!;
 
-    const nativeFull = await fs.readFile(pngPaths[0]);
-    const nativeCrop = cropPngToBounds(nativeFull, layer.bounds);
-
-    const captureOutcome = await withTimeout(captureLayerReference(page, layer), remainingMs());
+    const captureOutcome = await withTimeout(
+      captureLayerReference(page, layer, undefined, { stageCapture: options.stageCapture }),
+      remainingMs(),
+    );
     if (captureOutcome.timedOut) return timedOutLayerResult();
     const browserCrop = captureOutcome.value!;
 
@@ -171,8 +216,9 @@ export async function diffNativeFragment(
     if (compareOutcome.timedOut) return timedOutLayerResult();
     return compareOutcome.value!;
   } catch (err) {
-    console.warn(
-      `Per-layer diff render failed for layer ${layer.id} (${layer.path}): ${(err as Error).message}`,
+    getLogger().child({ component: 'per-layer-diff', layer: layer.id, path: layer.path }).warn(
+      { err: (err as Error).message },
+      'per-layer diff render failed',
     );
     return { pass: false, diffPixels: 0, totalPixels: 0, diffPixelRatio: 1 };
   }

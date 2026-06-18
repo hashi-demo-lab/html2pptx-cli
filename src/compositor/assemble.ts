@@ -6,6 +6,7 @@ import type { PmlPart } from 'openxmlsdkts';
 import type { XElement } from 'openxmlsdkts';
 import { P } from 'openxmlsdkts';
 import { applyTextExclusion } from '../browser/text-exclusion.js';
+import { StageCapture } from '../browser/capture.js';
 import { discoverComponents, selectorsForSpecs } from './component-discovery.js';
 import { mapComponent, matchComponent, type ComponentSpec, type MapperResult } from './component-registry.js';
 import { decomposeLayers } from './decompose.js';
@@ -16,6 +17,7 @@ import { applyOuterShadow } from './native-mappers/shadow.js';
 import { captureLayerRaster, captureLayerRasterAdaptive } from './raster.js';
 import { boundsFromPx, type SpTreeBuilder } from '../pptx/sp-tree.js';
 import { diffNativeFragment, type PerLayerDiffOptions } from '../diff/per-layer.js';
+import { getLogger } from '../logging/logger.js';
 import { measureSlideText, type MeasureResult, type TextRun } from '../text/measure.js';
 import { appendTextRuns } from '../text/textbox.js';
 import { isTableCellRun } from '../text/table-text.js';
@@ -155,7 +157,10 @@ async function processComponent(
       options,
     );
     if (diff.timedOut) {
-      console.warn(`Per-layer diff timed out for component ${spec.rootSelector}; using raster fallback`);
+      getLogger().child({ component: 'assemble', layer: layerId, selector: spec.rootSelector }).warn(
+        {},
+        'per-layer diff timed out; using raster fallback',
+      );
     }
     useNative = diff.pass;
     diffPixelRatio = diff.diffPixelRatio;
@@ -186,6 +191,7 @@ async function processComponent(
 
   if (!useNative) {
     if (result.textExclusions?.length) {
+      options.stageCapture?.invalidate();
       await applyComponentTextExclusions(page, result.textExclusions);
     }
     const decision: LayerDecision = {
@@ -206,10 +212,12 @@ async function processComponent(
         iconOnly,
         nativeCoversVisuals: false,
         excludeText: false,
+        stageCapture: options.stageCapture,
       });
       if (!png) {
-        console.debug(
-          `Component raster skipped for ${spec.rootSelector}: clip empty after text exclusion (native covers visuals)`,
+        getLogger().child({ component: 'assemble', selector: spec.rootSelector }).debug(
+          {},
+          'component raster skipped: clip empty after text exclusion',
         );
       } else {
         await builder.appendPicture(
@@ -219,8 +227,9 @@ async function processComponent(
         );
       }
     } catch (err) {
-      console.warn(
-        `Component raster capture skipped for ${spec.rootSelector}: ${(err as Error).message}`,
+      getLogger().child({ component: 'assemble', selector: spec.rootSelector }).warn(
+        { err: (err as Error).message },
+        'component raster capture skipped',
       );
     }
   }
@@ -240,6 +249,9 @@ export async function convertSlide(
 
   const workDir = options.workDir ?? await fs.mkdtemp(path.join(os.tmpdir(), 'html2pptx-layer-'));
   const decisions: LayerDecision[] = [];
+  const stageCapture = options.stageCapture ?? new StageCapture();
+  const slideOptions: ConvertSlideOptions = { ...options, stageCapture };
+  const captureOptions = { stageCapture };
 
   const componentSpecs = await discoverComponents(page);
   const excludeSelectors = selectorsForSpecs(componentSpecs);
@@ -253,7 +265,7 @@ export async function convertSlide(
       builder,
       measureResult,
       workDir,
-      options,
+      slideOptions,
       decisions,
       componentLayerId++,
     );
@@ -272,7 +284,7 @@ export async function convertSlide(
       };
       decisions.push(decision);
       options.onLayerDecision?.(decision);
-      const png = await captureLayerRaster(page, layer, measureResult);
+      const png = await captureLayerRaster(page, layer, measureResult, captureOptions);
       await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
       continue;
     }
@@ -290,15 +302,18 @@ export async function convertSlide(
       };
       decisions.push(decision);
       options.onLayerDecision?.(decision);
-      const png = await captureLayerRaster(page, layer, measureResult);
+      const png = await captureLayerRaster(page, layer, measureResult, captureOptions);
       await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
       continue;
     }
 
-    const diff = await diffNativeFragment(page, layer, fragment, path.join(workDir, `layer-${layer.id}`), options);
+    const diff = await diffNativeFragment(page, layer, fragment, path.join(workDir, `layer-${layer.id}`), slideOptions);
 
     if (diff.timedOut) {
-      console.warn(`Per-layer diff timed out for layer ${layer.id} (${layer.path}); using raster fallback`);
+      getLogger().child({ component: 'assemble', layer: layer.id, path: layer.path }).warn(
+        {},
+        'per-layer diff timed out; using raster fallback',
+      );
     }
 
     if (diff.pass) {
@@ -325,7 +340,7 @@ export async function convertSlide(
     };
     decisions.push(decision);
     options.onLayerDecision?.(decision);
-    const png = await captureLayerRaster(page, layer, measureResult);
+    const png = await captureLayerRaster(page, layer, measureResult, captureOptions);
     await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
   }
 

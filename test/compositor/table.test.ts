@@ -46,6 +46,38 @@ describe('table mapper', () => {
     expect(firstCellText).toBe('Gap');
   });
 
+  it('uses proportional column widths and highlight borders from table metadata', () => {
+    const frame = buildTableGraphicFrame(
+      7,
+      boundsFromPx(0, 0, 400, 120),
+      {
+        rows: 1,
+        cols: 2,
+        colWidths: [100, 300],
+        rowHeights: [24],
+        cells: [
+          { row: 0, col: 0, text: 'Plain', color: 'rgb(22, 22, 22)', fontSize: 12 },
+          { row: 0, col: 1, text: 'Defined', highlighted: true, color: 'rgb(22, 22, 22)', fontSize: 12 },
+        ],
+      },
+    );
+
+    const tbl = frame.element(A.graphic)?.element(A.graphicData)?.element(A.tbl);
+    const gridCols = tbl?.element(A.tblGrid)?.elements().filter((e) => e.name.localName === 'gridCol') ?? [];
+    expect(Number(gridCols[1].attribute('w')?.value)).toBeGreaterThan(Number(gridCols[0].attribute('w')?.value));
+
+    const highlighted = tbl
+      ?.elements()
+      .find((e) => e.name.localName === 'tr')
+      ?.elements()
+      .filter((e) => e.name.localName === 'tc')[1];
+    const borderNames = highlighted
+      ?.element(A.tcPr)
+      ?.elements()
+      .map((e) => e.name.localName);
+    expect(borderNames).toEqual(expect.arrayContaining(['lnL', 'lnR', 'lnT', 'lnB']));
+  });
+
   it('derives grid structure from measured th/td runs', () => {
     const runs: TextRun[] = [
       { t: 'Pillar', x: 10, y: 10, w: 80, h: 20, size: 12, weight: '600', color: 'rgb(255,255,255)', align: 'left', transform: 'none', tag: 'th' },
@@ -108,7 +140,9 @@ describe('table mapper', () => {
       shapeIdStart: 6,
     });
     expect(matrixResult.shapes).toHaveLength(1);
-    expect(matrixResult.preferRasterFallback).toBe(true);
+    expect(matrixResult.preferRasterFallback).toBeFalsy();
+    expect(matrixResult.rasterizeSubtree).toBe(false);
+    expect(matrixResult.preserveNativeOnRasterFallback).toBe(true);
     expect(matrixResult.textExclusions).toContain('.data-table.matrix .tag');
   });
 

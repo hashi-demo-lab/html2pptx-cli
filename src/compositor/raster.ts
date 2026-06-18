@@ -3,7 +3,7 @@ import { PNG } from 'pngjs';
 import {
   applyTextExclusion,
 } from '../browser/text-exclusion.js';
-import { screenshotClip } from '../browser/capture.js';
+import { screenshotClip, type StageCapture } from '../browser/capture.js';
 import type { MeasureResult } from '../text/measure.js';
 import type { Layer } from './layer.js';
 
@@ -13,6 +13,8 @@ const MIN_VISIBLE_ALPHA = 13;
 export interface RasterCaptureOptions {
   /** When false, skip applyTextExclusion before capture (text already hidden globally). */
   excludeText?: boolean;
+  /** Reuse one full-stage screenshot per slide; invalidated on DOM mutations. */
+  stageCapture?: StageCapture;
 }
 
 export interface AdaptiveRasterCaptureOptions extends RasterCaptureOptions {
@@ -48,21 +50,20 @@ async function screenshotLayer(
   page: Page,
   layer: Layer,
   scale: number,
+  stageCapture?: StageCapture,
 ): Promise<Buffer> {
+  const clipBounds = {
+    x: layer.bounds.x,
+    y: layer.bounds.y,
+    width: layer.bounds.width,
+    height: layer.bounds.height,
+  };
   const targetSelector = layer.sourceSelector;
   if (!targetSelector) {
-    return screenshotClip(
-      page,
-      {
-        x: layer.bounds.x,
-        y: layer.bounds.y,
-        width: layer.bounds.width,
-        height: layer.bounds.height,
-      },
-      { scale },
-    );
+    return screenshotClip(page, clipBounds, { scale }, stageCapture);
   }
 
+  stageCapture?.invalidate();
   await page.evaluate(({ selector, bounds }) => {
     const target = document.querySelector(selector);
     if (!target) return;
@@ -95,16 +96,7 @@ async function screenshotLayer(
   }, { selector: targetSelector, bounds: layer.bounds });
 
   try {
-    return await screenshotClip(
-      page,
-      {
-        x: layer.bounds.x,
-        y: layer.bounds.y,
-        width: layer.bounds.width,
-        height: layer.bounds.height,
-      },
-      { scale },
-    );
+    return await screenshotClip(page, clipBounds, { scale }, stageCapture);
   } finally {
     await page.evaluate(() => {
       const restoreAttr = 'data-html2pptx-raster-restore-visibility';
@@ -114,6 +106,7 @@ async function screenshotLayer(
         htmlEl.removeAttribute(restoreAttr);
       });
     });
+    stageCapture?.invalidate();
   }
 }
 
@@ -129,7 +122,7 @@ export async function captureLayerRaster(
   if (options.excludeText !== false) {
     await applyTextExclusion(page, measureResult);
   }
-  return screenshotLayer(page, layer, RASTER_CAPTURE_SCALE);
+  return screenshotLayer(page, layer, RASTER_CAPTURE_SCALE, options.stageCapture);
 }
 
 /** Capture a 1× browser crop for per-layer diff comparison. */
@@ -142,7 +135,7 @@ export async function captureLayerReference(
   if (options.excludeText !== false) {
     await applyTextExclusion(page, measureResult);
   }
-  return screenshotLayer(page, layer, 1);
+  return screenshotLayer(page, layer, 1, options.stageCapture);
 }
 
 /**

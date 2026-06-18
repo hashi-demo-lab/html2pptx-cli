@@ -1,5 +1,12 @@
 import type { Page } from 'playwright';
+import { getLogger } from '../logging/logger.js';
 import { SUPPRESS_BEFORE_CLASS } from '../text/content-inject.js';
+
+/** Max wait for bundled @font-face fonts to finish loading. */
+export const FONTS_READY_TIMEOUT_MS = 30_000;
+
+/** Max wait for calculator slide default outputs (Pickles slide 21). */
+export const CALCULATOR_DEFAULTS_TIMEOUT_MS = 30_000;
 
 /** CSS injected before capture to freeze deck state for export */
 export const EXPORT_PREP_CSS = `
@@ -42,28 +49,50 @@ export async function injectExportPrepCss(page: Page): Promise<void> {
 }
 
 /** Wait for bundled @font-face fonts to finish loading */
-export async function waitForFontsReady(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
+export async function waitForFontsReady(
+  page: Page,
+  timeoutMs: number = FONTS_READY_TIMEOUT_MS,
+): Promise<void> {
+  await page.waitForFunction(
+    () => document.fonts.status === 'loaded',
+    undefined,
+    { timeout: timeoutMs },
+  );
 }
 
 /** Wait for calculator slide render() to populate default outputs (F3) */
-export async function waitForCalculatorDefaults(page: Page): Promise<void> {
+export async function waitForCalculatorDefaults(
+  page: Page,
+  timeoutMs: number = CALCULATOR_DEFAULTS_TIMEOUT_MS,
+): Promise<void> {
   const hasCalculator = await page.evaluate(() => !!document.getElementById('in-queue'));
   if (!hasCalculator) return;
 
-  await page.waitForFunction(() => {
-    const outQueue = document.getElementById('out-queue');
-    const valManual = document.getElementById('val-manual');
-    const valAgent = document.getElementById('val-agent');
-    if (!outQueue || !valManual || !valAgent) return false;
-    return (
-      outQueue.textContent === '2 weeks' &&
-      valManual.textContent !== '' &&
-      valAgent.textContent !== ''
+  const log = getLogger().child({ component: 'export-prep' });
+  const started = Date.now();
+  try {
+    await page.waitForFunction(
+      () => {
+        const outQueue = document.getElementById('out-queue');
+        const valManual = document.getElementById('val-manual');
+        const valAgent = document.getElementById('val-agent');
+        if (!outQueue || !valManual || !valAgent) return false;
+        return (
+          outQueue.textContent === '2 weeks' &&
+          valManual.textContent !== '' &&
+          valAgent.textContent !== ''
+        );
+      },
+      undefined,
+      { timeout: timeoutMs },
     );
-  });
+    log.debug({ durationMs: Date.now() - started }, 'calculator defaults ready');
+  } catch (err) {
+    log.warn(
+      { durationMs: Date.now() - started, timeoutMs, err: (err as Error).message },
+      'calculator defaults wait timed out; continuing',
+    );
+  }
 }
 
 /** Full export environment prep: CSS, fonts, interactive defaults */

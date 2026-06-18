@@ -25,6 +25,27 @@ const MINIMAL_DECK_HTML = `<!DOCTYPE html>
 </div>
 </body>
 </html>`;
+
+const TABLE_TAG_DECK_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  #stage { width: 1280px; height: 720px; position: relative; background: #fff; }
+  .slide { position: absolute; inset: 0; padding: 48px 64px; visibility: hidden; }
+  .slide.current { visibility: visible; }
+  table { border-collapse: collapse; margin-top: 80px; }
+  td { font: 400 12px/1.4 sans-serif; padding: 8px 10px; color: rgb(22, 22, 22); }
+  .tag { display: inline-block; font: 400 12px/1.33 sans-serif; padding: 4px 8px; background: #edf5ff; color: #0f62fe; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <section class="slide current"><table class="data-table"><tbody><tr><td><span class="tag tag-quality">Quality</span></td></tr></tbody></table></section>
+</div>
+</body>
+</html>`;
 const browserAvailable = await isBrowserAvailable();
 
 describe.skipIf(!browserAvailable)('text measure', () => {
@@ -73,5 +94,15 @@ describe.skipIf(!browserAvailable)('text measure', () => {
       document.querySelector('h1')?.getAttribute('data-html2pptx-measured'),
     );
     expect(marked).toBe('0');
+  });
+
+  it('measures table cell text without duplicating nested tag runs', async () => {
+    const htmlPath = path.join(tmpDir, 'table-tag.html');
+    fs.writeFileSync(htmlPath, TABLE_TAG_DECK_HTML);
+    await session.page.goto(session.resolveDeckUrl('table-tag.html', tmpDir), { waitUntil: 'domcontentloaded' });
+
+    const result = await measureSlideText(session.page);
+    expect(result.runs.filter((r) => r.tag === 'td').map((r) => r.t)).toEqual(['Quality']);
+    expect(result.runs.some((r) => r.tag === 'span' && r.t === 'Quality')).toBe(false);
   });
 });
