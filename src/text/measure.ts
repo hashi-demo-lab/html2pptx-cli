@@ -17,6 +17,8 @@ export interface TextRun {
   color: string;
   align: string;
   transform: string;
+  /** Computed CSS letter-spacing ('normal' or a px string, e.g. '0.32px'). */
+  letterSpacing?: string;
   fontFamily?: string;
   tag?: string;
   /** Maps to data-html2pptx-measured on the source DOM element */
@@ -112,7 +114,7 @@ export async function measureSlideText(
       const runs: Array<{
         t: string; x: number; y: number; w: number; h: number;
         size: number; weight: string; color: string; align: string; transform: string;
-        fontFamily?: string; tag?: string; idx?: number;
+        letterSpacing?: string; fontFamily?: string; tag?: string; idx?: number;
       }> = [];
       let runIdx = 0;
 
@@ -146,6 +148,7 @@ export async function measureSlideText(
           color,
           align,
           transform: cs.textTransform,
+          letterSpacing: cs.letterSpacing,
           fontFamily: cs.fontFamily,
           tag: el.localName,
           idx: runIdx,

@@ -70,6 +70,13 @@ export function parseCssColor(color: string): ParsedCssColor {
   };
 }
 
+/** Parse computed CSS letter-spacing ('normal' or '0.32px') to px; undefined when none. */
+export function parseLetterSpacingPx(letterSpacing: string | undefined): number | undefined {
+  if (!letterSpacing || letterSpacing === 'normal') return undefined;
+  const px = parseFloat(letterSpacing);
+  return Number.isFinite(px) && px !== 0 ? px : undefined;
+}
+
 function firstFontFamily(fontFamily: string | undefined): string | undefined {
   const first = fontFamily?.split(',')[0]?.trim();
   if (!first) return undefined;
@@ -97,6 +104,7 @@ export function textRunToOptions(run: TextRun): TextBoxOptions {
     color: { r, g, b },
     bold: parseInt(run.weight, 10) >= 600,
     align: run.align,
+    letterSpacingPx: parseLetterSpacingPx(run.letterSpacing),
     typeface: firstFontFamily(run.fontFamily),
     name: run.tag ? `Text ${run.tag}` : undefined,
   };

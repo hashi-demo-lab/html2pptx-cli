@@ -14,6 +14,8 @@ export interface TextBoxOptions {
   color?: RgbColor;
   bold?: boolean;
   align?: string;
+  /** CSS letter-spacing in px; emitted as a:rPr@spc (1/100 pt). */
+  letterSpacingPx?: number;
   typeface?: string;
   name?: string;
 }
@@ -123,6 +125,11 @@ function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOption
   ];
   if (options.bold) {
     rPrAttrs.push(new XAttribute('b', '1'));
+  }
+  // CSS letter-spacing (px) → a:rPr@spc in 1/100 pt (1px = 0.75pt). Carbon labels
+  // use tracking; dropping it narrows runs and drifts text horizontally.
+  if (options.letterSpacingPx) {
+    rPrAttrs.push(new XAttribute('spc', String(Math.round(options.letterSpacingPx * 75))));
   }
   const rPrChildren = [
     new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(color)))),
