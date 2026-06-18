@@ -37,6 +37,16 @@ export const COMPONENT_ROOT_SELECTORS: readonly string[] = [
 export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
   const selectors = [...COMPONENT_ROOT_SELECTORS];
   return page.evaluate((sels) => {
+    // Stale component-id markers from previously-converted slides linger in the
+    // DOM (every slide stays mounted) and restart at 0 each call, so a selector
+    // like [data-html2pptx-component-id="html2pptx-component-0"] resolves to an
+    // earlier slide's element in document order. The component raster capture
+    // then hides/photographs the wrong slide, blanking the real component (its
+    // clip ends up empty and the picture is skipped entirely).
+    document
+      .querySelectorAll('[data-html2pptx-component-id]')
+      .forEach((el) => el.removeAttribute('data-html2pptx-component-id'));
+
     const slide = document.querySelector('.slide.current');
     const stage = document.getElementById('stage');
     if (!slide || !stage) return [] as Array<{
