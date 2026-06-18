@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -113,18 +114,74 @@ export function comparePngBuffers(
   };
 }
 
+// Browser reference renders depend only on the fixture HTML, not the PPTX, so
+// they are identical across iterations. Cache them (shared across worktrees) so a
+// diff only re-runs LibreOffice. Bump CACHE_VERSION if the capture changes.
+const BROWSER_REF_CACHE_VERSION = '1';
+
+async function browserRefCacheDir(
+  resolvedHtml: string,
+  slideCount: number,
+  channel: string | undefined,
+): Promise<string | null> {
+  if (process.env.HTML2PPTX_NO_BROWSER_CACHE) return null;
+  try {
+    const html = await fs.readFile(resolvedHtml);
+    const key = crypto
+      .createHash('sha256')
+      .update(`${BROWSER_REF_CACHE_VERSION}\0${slideCount}\0${channel ?? ''}\0`)
+      .update(html)
+      .digest('hex')
+      .slice(0, 16);
+    return path.join(os.tmpdir(), 'html2pptx-browser-ref-cache', key);
+  } catch {
+    return null;
+  }
+}
+
+async function readBrowserRefCache(dir: string, slideCount: number): Promise<Buffer[] | null> {
+  try {
+    const buffers: Buffer[] = [];
+    for (let i = 1; i <= slideCount; i++) {
+      buffers.push(await fs.readFile(path.join(dir, `slide-${i}.png`)));
+    }
+    return buffers;
+  } catch {
+    return null;
+  }
+}
+
+async function writeBrowserRefCache(dir: string, buffers: Buffer[]): Promise<void> {
+  try {
+    await fs.mkdir(dir, { recursive: true });
+    await Promise.all(buffers.map((b, i) => fs.writeFile(path.join(dir, `slide-${i + 1}.png`), b)));
+  } catch {
+    // caching is best-effort
+  }
+}
+
 async function captureBrowserReferencePngs(
   htmlPath: string,
   slideCount: number,
   options: { allowNetwork?: boolean; browserChannel?: BrowserSessionOptions['channel'] } = {},
 ): Promise<Buffer[]> {
   const log = getLogger().child({ component: 'full-slide-diff' });
+  const resolvedHtml = path.resolve(htmlPath);
+  const inputDir = path.dirname(resolvedHtml);
+
+  const cacheDir = await browserRefCacheDir(resolvedHtml, slideCount, options.browserChannel);
+  if (cacheDir) {
+    const cached = await readBrowserRefCache(cacheDir, slideCount);
+    if (cached) {
+      log.info({ slideCount, cacheDir }, 'browser reference cache hit');
+      return cached;
+    }
+  }
+
   const session = new BrowserSession({
     allowNetwork: options.allowNetwork,
     channel: options.browserChannel,
   });
-  const resolvedHtml = path.resolve(htmlPath);
-  const inputDir = path.dirname(resolvedHtml);
 
   try {
     await session.launch();
@@ -166,6 +223,7 @@ async function captureBrowserReferencePngs(
       buffers.push(png!);
     }
 
+    if (cacheDir) await writeBrowserRefCache(cacheDir, buffers);
     return buffers;
   } finally {
     await session.close();
