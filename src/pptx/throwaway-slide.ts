@@ -1,6 +1,6 @@
 import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
 import { getFirstSlide, putSpTree } from './slide.js';
-import { openTemplate, writePackage } from './template.js';
+import { openDefaultTemplateCached, writePackage } from './template.js';
 import { XML_ATTR_NAME } from './xml-attrs.js';
 
 /** Minimal valid p:spTree scaffold (group id=1 + empty grpSpPr xfrm). */
@@ -31,7 +31,7 @@ function blankSpTree(): XElement {
  * Uses a fresh spTree so template placeholders and relationship state cannot leak into output.
  */
 export async function writeThrowawaySlide(fragment: XElement | XElement[], outputPath: string): Promise<void> {
-  const pkg = await openTemplate();
+  const pkg = await openDefaultTemplateCached();
   const pres = await pkg.presentationPart();
   if (!pres) {
     throw new Error('Template missing presentation part');

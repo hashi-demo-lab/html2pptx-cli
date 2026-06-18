@@ -28,6 +28,32 @@ export async function openTemplate(templatePath?: string): Promise<PmlPackage> {
   return PmlPackage.open(new Blob([new Uint8Array(buffer)]));
 }
 
+let cachedDefaultTemplateBytes: Promise<Buffer> | undefined;
+
+async function readDefaultTemplateBytes(): Promise<Buffer> {
+  const resolved = defaultTemplatePath();
+  try {
+    return await fs.readFile(resolved);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') {
+      throw new Error(`Template PPTX not found: ${resolved}`);
+    }
+    throw new Error(`Failed to read template PPTX (${resolved}): ${(err as Error).message}`);
+  }
+}
+
+/**
+ * Open the default blank template from a process-cached byte buffer.
+ * Avoids re-reading the template file on every call (e.g. per-layer throwaway slides);
+ * each call still returns an independent PmlPackage.
+ */
+export async function openDefaultTemplateCached(): Promise<PmlPackage> {
+  cachedDefaultTemplateBytes ??= readDefaultTemplateBytes();
+  const buffer = await cachedDefaultTemplateBytes;
+  return PmlPackage.open(new Blob([new Uint8Array(buffer)]));
+}
+
 /** Write a PmlPackage to disk as a .pptx file. */
 export async function writePackage(pkg: PmlPackage, outputPath: string): Promise<void> {
   finalizeContentTypes(pkg);

@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { appendTextRuns, parseCssColor, textRunToOptions } from '../../src/text/textbox.js';
-import type { MeasureResult } from '../../src/text/measure.js';
+import {
+  appendTextRuns,
+  formatTextRunContent,
+  isExportableRun,
+  parseCssColor,
+  textRunToOptions,
+} from '../../src/text/textbox.js';
+import { MIN_TEXT_ALPHA, type MeasureResult, type TextRun } from '../../src/text/measure.js';
 import { SpTreeBuilder } from '../../src/pptx/sp-tree.js';
 
 describe('appendTextRuns', () => {
@@ -50,5 +56,39 @@ describe('textRunToOptions', () => {
 
   it('parses hsl colors', () => {
     expect(parseCssColor('hsl(210, 100%, 50%)')).toMatchObject({ r: 0, g: 128, b: 255, alpha: 1 });
+  });
+});
+
+describe('isExportableRun', () => {
+  const baseRun: TextRun = {
+    t: 'x', x: 0, y: 0, w: 10, h: 10, size: 12, weight: '400',
+    color: 'rgb(0,0,0)', align: 'left', transform: 'none', tag: 'text',
+  };
+
+  it('skips text below the minimum alpha threshold', () => {
+    expect(isExportableRun({ ...baseRun, color: `rgba(0,0,0,${MIN_TEXT_ALPHA - 0.01})` })).toBe(false);
+  });
+
+  it('keeps text at or above the minimum alpha threshold', () => {
+    expect(isExportableRun({ ...baseRun, color: `rgba(0,0,0,${MIN_TEXT_ALPHA + 0.01})` })).toBe(true);
+  });
+
+  it('keeps fully opaque text', () => {
+    expect(isExportableRun(baseRun)).toBe(true);
+  });
+});
+
+describe('formatTextRunContent', () => {
+  const baseRun: TextRun = {
+    t: 'hello', x: 0, y: 0, w: 10, h: 10, size: 12, weight: '400',
+    color: 'rgb(0,0,0)', align: 'left', transform: 'none', tag: 'text',
+  };
+
+  it('uppercases text under text-transform: uppercase (R8)', () => {
+    expect(formatTextRunContent({ ...baseRun, transform: 'uppercase' })).toBe('HELLO');
+  });
+
+  it('leaves text unchanged when transform is none', () => {
+    expect(formatTextRunContent(baseRun)).toBe('hello');
   });
 });

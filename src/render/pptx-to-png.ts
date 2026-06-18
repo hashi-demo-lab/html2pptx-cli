@@ -104,16 +104,25 @@ async function resolveFromCandidates(
   return null;
 }
 
+let sofficePromise: Promise<string | null> | undefined;
+let gsPromise: Promise<string | null> | undefined;
+
 async function resolveSoffice(): Promise<string | null> {
-  return resolveFromCandidates(SOFFICE_ENV, SOFFICE_CANDIDATES, 'LibreOffice (soffice)');
+  return (sofficePromise ??= resolveFromCandidates(SOFFICE_ENV, SOFFICE_CANDIDATES, 'LibreOffice (soffice)'));
 }
 
 async function resolveGs(): Promise<string | null> {
-  return resolveFromCandidates(GS_ENV, GS_CANDIDATES, 'Ghostscript (gs)');
+  return (gsPromise ??= resolveFromCandidates(GS_ENV, GS_CANDIDATES, 'Ghostscript (gs)'));
 }
 
-/** Whether LibreOffice and Ghostscript are available for PPTX rendering. */
-export async function isRendererAvailable(): Promise<boolean> {
+let rendererAvailablePromise: Promise<boolean> | undefined;
+
+/** Whether LibreOffice and Ghostscript are available for PPTX rendering (memoized per process). */
+export function isRendererAvailable(): Promise<boolean> {
+  return (rendererAvailablePromise ??= checkRendererAvailable());
+}
+
+async function checkRendererAvailable(): Promise<boolean> {
   const soffice = await resolveSoffice();
   const gs = await resolveGs();
   if (soffice === null || gs === null) return false;

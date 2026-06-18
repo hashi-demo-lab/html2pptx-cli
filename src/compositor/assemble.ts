@@ -247,11 +247,14 @@ export async function convertSlide(
   const measureResult = await measureSlideText(page);
   await applyTextExclusion(page, measureResult);
 
+  const selfCreatedWorkDir = options.workDir === undefined;
   const workDir = options.workDir ?? await fs.mkdtemp(path.join(os.tmpdir(), 'html2pptx-layer-'));
   const decisions: LayerDecision[] = [];
   const stageCapture = options.stageCapture ?? new StageCapture();
   const slideOptions: ConvertSlideOptions = { ...options, stageCapture };
   const captureOptions = { stageCapture };
+
+  try {
 
   const componentSpecs = await discoverComponents(page);
   const excludeSelectors = selectorsForSpecs(componentSpecs);
@@ -344,7 +347,12 @@ export async function convertSlide(
     await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
   }
 
-  appendTextRuns(builder, measureResult);
+    appendTextRuns(builder, measureResult);
 
-  return { layers, measureResult, decisions };
+    return { layers, measureResult, decisions };
+  } finally {
+    if (selfCreatedWorkDir) {
+      await fs.rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
 }

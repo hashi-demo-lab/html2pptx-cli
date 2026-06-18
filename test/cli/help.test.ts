@@ -34,7 +34,7 @@ describe('CLI help', () => {
 
   it('invoking with no subcommand prints help and exits non-zero', () => {
     const { stdout, status } = run([]);
-    expect(status).not.toBe(0);
+    expect(status).toBe(1);
     expect(stdout).toContain('convert');
   });
 });
