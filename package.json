@@ -17,8 +17,11 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:unit": "vitest run --exclude test/integration/** --exclude test/browser/** --exclude test/render/** --exclude test/diff/full-slide.test.ts --exclude test/cli/convert.test.ts --exclude test/compositor/decompose.test.ts --exclude test/text/content-inject.test.ts --exclude test/text/measure.test.ts",
     "test:watch": "vitest",
+    "pre-commit": "pre-commit run --all-files",
     "seed-template": "node scripts/seed-template.mjs",
     "postinstall": "playwright install chromium || true"
   },
