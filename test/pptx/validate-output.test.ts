@@ -69,6 +69,34 @@ describe('validatePptxOutput', () => {
     expect(cNvPr?.attribute('name')?.value).toBeDefined();
   });
 
+  it('accepts text boxes with typeface, fill, and paragraph alignment', async () => {
+    const pkg = await openTemplate();
+    const pres = (await pkg.presentationPart())!;
+    const slide = await getFirstSlide(pres);
+    const relAlloc = await RelationshipAllocator.fromPackage(pkg);
+    const builder = await SpTreeBuilder.create(pkg, slide, relAlloc);
+    builder.appendTextBox(boundsFromPx(10, 10, 200, 50), {
+      text: 'Hello',
+      color: { r: 255, g: 0, b: 0 },
+      typeface: 'Arial',
+      bold: true,
+      align: 'center',
+    });
+    await builder.finalize();
+
+    const outPath = path.join(tmpDir, 'textbox.pptx');
+    await writePackage(pkg, outPath);
+
+    const result = await validatePptxOutput(outPath);
+    expect(result.ok, result.message).toBe(true);
+
+    const { stdout } = await execFileAsync('unzip', ['-p', outPath, 'ppt/slides/slide1.xml']);
+    const solidFillIndex = stdout.indexOf('solidFill');
+    const latinIndex = stdout.indexOf('latin');
+    expect(solidFillIndex).toBeGreaterThan(-1);
+    expect(latinIndex).toBeGreaterThan(solidFillIndex);
+  });
+
   it('accepts a multi-slide deck with parent-relative layout and media targets', async () => {
     const pkg = await openTemplate();
     const pres = (await pkg.presentationPart())!;

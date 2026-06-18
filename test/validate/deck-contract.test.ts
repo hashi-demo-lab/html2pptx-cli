@@ -258,4 +258,19 @@ describe('deck contract', () => {
     expect(sanitized).toContain("document.getElementById('in-queue')");
     expect(sanitized).toContain('location.hash');
   });
+
+  it('preserves deck navigation buttons required by inline slide scripts', async () => {
+    const file = await writeFixture(
+      'nav-buttons.html',
+      `<html><body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div>
+      <button id="prev" aria-label="Previous slide">←</button>
+      <button id="next" aria-label="Next slide">→</button>
+      <script>(function(){document.getElementById('next').addEventListener('click',function(){});document.getElementById('prev').addEventListener('click',function(){});var slides=document.querySelectorAll('.slide');function go(n){slides.forEach(function(sl,i){sl.classList.toggle('current',i===n);});} go(0);})();</script>
+      </body></html>`,
+    );
+    const result = await validateDeckContract(file);
+    const sanitized = await fs.readFile(result.sanitizedHtmlPath!, 'utf8');
+    expect(sanitized).toContain('id="next"');
+    expect(sanitized).toContain('id="prev"');
+  });
 });

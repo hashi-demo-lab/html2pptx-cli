@@ -38,6 +38,7 @@ const DECK_ALLOWED_TAGS = [
   'style',
   'section',
   'script',
+  'button',
   'svg',
   'path',
   'g',

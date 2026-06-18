@@ -1,0 +1,1292 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Readiness Assessment · Pickles Auctions</title>
+<link rel="preconnect" />
+<link rel="preconnect" />
+<link rel="stylesheet" />
+<style>
+  /* IBM Carbon Design System — nexu-io/open-design design-systems/ibm */
+  :root {
+    --cds-background: #ffffff;
+    --cds-layer-01: #f4f4f4;
+    --cds-layer-02: #e0e0e0;
+    --cds-layer-hover: #e8e8e8;
+    --cds-text-primary: #161616;
+    --cds-text-secondary: #525252;
+    --cds-text-helper: #6f6f6f;
+    --cds-border-subtle: #c6c6c6;
+    --cds-button-primary: #0f62fe;
+    --cds-button-primary-hover: #0353e9;
+    --cds-link-primary: #0f62fe;
+    --cds-focus: #0f62fe;
+    --cds-support-error: #da1e28;
+    --cds-support-success: #24a148;
+    --cds-support-warning: #f1c21b;
+    --cds-support-info: #0f62fe;
+    --cds-blue-10: #edf5ff;
+    --cds-red-10: #fff1f1;
+    --cds-yellow-10: #fcf4d6;
+    --cds-gray-100: #161616;
+    --cds-gray-90: #262626;
+    --cds-gray-70: #525252;
+    --cds-gray-30: #c6c6c6;
+    --cds-gray-10: #f4f4f4;
+    --sans: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+    --mono: 'IBM Plex Mono', Menlo, Consolas, monospace;
+    --spring: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    background: var(--cds-gray-100);
+    font-family: var(--sans);
+    overflow: hidden;
+    color: var(--cds-text-primary);
+  }
+
+  #viewport {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #stage {
+    width: 1280px; height: 720px;
+    position: relative;
+    transform-origin: center center;
+    background: var(--cds-background);
+    overflow: hidden;
+  }
+
+  .slide {
+    position: absolute; inset: 0;
+    padding: 48px 64px 56px;
+    display: flex; flex-direction: column;
+    background: var(--cds-background);
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  .slide.current {
+    visibility: visible; opacity: 1; transform: none;
+    transition: opacity .38s var(--spring), transform .38s var(--spring);
+  }
+  .slide.leaving {
+    visibility: visible; opacity: 0; transform: translateY(-8px);
+    transition: opacity .28s ease, transform .28s ease;
+  }
+  .slide.dark { background: var(--cds-gray-100); color: #f4f4f4; }
+  .slide.layer-band { background: var(--cds-layer-01); }
+  .slide.bg-image {
+    background-size: cover; background-position: center right;
+    background-color: var(--cds-gray-100);
+  }
+  .title-overlay, .divider-overlay {
+    position: absolute; inset: 0;
+    background: linear-gradient(105deg, rgba(22,22,22,.92) 0%, rgba(22,22,22,.72) 55%, rgba(22,22,22,.25) 100%);
+  }
+  .divider-overlay { background: rgba(22,22,22,.78); }
+
+  /* Designed dark backgrounds for title / divider / closing slides (replaces baked-text image exports) */
+  .slide.hero {
+    background: #161616;
+    background-image:
+      radial-gradient(135% 120% at 88% 6%, rgba(15,98,254,.34) 0%, rgba(105,41,196,.18) 40%, rgba(22,22,22,0) 70%),
+      linear-gradient(140deg, #1b2233 0%, #161616 58%);
+    color: #f4f4f4;
+  }
+  .slide.hero .body-area { position: relative; z-index: 1; }
+  .slide.title-slide.hero::after {
+    content: ""; position: absolute; top: -28%; right: -6%; width: 56%; height: 150%;
+    background: repeating-radial-gradient(circle at 100% 0, rgba(255,255,255,0) 0 46px, rgba(255,255,255,.055) 46px 49px);
+    -webkit-mask: radial-gradient(circle at 100% 0, #000 55%, transparent 74%);
+            mask: radial-gradient(circle at 100% 0, #000 55%, transparent 74%);
+    pointer-events: none; z-index: 0;
+  }
+  .divider .eyebrow { font: 600 12px/1 var(--mono); letter-spacing: 0.32px; text-transform: uppercase; color: #78a9ff; margin-bottom: 14px; }
+
+  .overline {
+    font: 400 12px/1.33 var(--sans);
+    letter-spacing: 0.32px;
+    text-transform: uppercase;
+    color: var(--cds-text-secondary);
+    margin-bottom: 8px;
+  }
+  .dark .overline { color: var(--cds-gray-30); }
+
+  h1, h2, .display {
+    font-weight: 300;
+    letter-spacing: 0;
+    color: var(--cds-text-primary);
+  }
+  h1 { font-size: 60px; line-height: 1.17; max-width: 900px; }
+  h2 { font-size: 32px; line-height: 1.25; margin-bottom: 8px; max-width: 1000px; }
+  .display { font-size: 48px; line-height: 1.17; }
+  .dark h1, .dark h2, .dark .display { color: #f4f4f4; font-weight: 300; }
+
+  .lede {
+    font: 400 16px/1.5 var(--sans);
+    color: var(--cds-text-secondary);
+    max-width: 820px;
+  }
+  .dark .lede { color: var(--cds-gray-30); }
+  .caption { font: 400 12px/1.33 var(--sans); letter-spacing: 0.32px; color: var(--cds-text-helper); margin-top: 4px; }
+  .footnote { font: 400 12px/1.5 var(--sans); letter-spacing: 0.32px; color: var(--cds-text-helper); margin-top: 12px; max-width: 1000px; }
+  .body-area { flex: 1; display: flex; flex-direction: column; justify-content: flex-start; min-height: 0; margin-top: 20px; }
+  .title-slide .body-area { justify-content: center; position: relative; z-index: 1; }
+  .divider .body-area { justify-content: center; position: relative; z-index: 1; }
+  .title-client { font: 600 28px/1.25 var(--sans); color: var(--cds-button-primary); margin-top: 16px; }
+  .dark .title-client { color: #78a9ff; }
+  .statement { align-items: center; text-align: center; justify-content: center; }
+  .statement .lede { margin: 12px auto 0; }
+
+  .layer-01 { background: var(--cds-layer-01); }
+  .slide.layer-band .layer-01 { background: var(--cds-background); }
+  .panel { padding: 16px; }
+  .panel h3 { font: 600 14px/1.29 var(--sans); letter-spacing: 0.16px; text-transform: uppercase; margin-bottom: 10px; }
+
+  .tag {
+    display: inline-block;
+    font: 400 12px/1.33 var(--sans);
+    letter-spacing: 0.32px;
+    padding: 4px 8px;
+    border-radius: 24px;
+    background: var(--cds-blue-10);
+    color: var(--cds-button-primary);
+  }
+  .tag-error { background: var(--cds-red-10); color: var(--cds-support-error); }
+  .tag-warning { background: var(--cds-yellow-10); color: #8e6a00; }
+  .tag-info { background: var(--cds-layer-02); color: var(--cds-text-secondary); }
+  .tag-automation { background: var(--cds-blue-10); color: var(--cds-button-primary); }
+  .tag-quality { background: #ede8ff; color: #6929c4; }
+  .tag-security { background: #ffd7d9; color: #a2191f; }
+  .tag-lifecycle { background: #d9fbfb; color: #007d79; }
+  .tag-operations { background: #defbe6; color: #198038; }
+
+  .mono {
+    display: inline-block;
+    font: 400 14px/1.43 var(--mono);
+    letter-spacing: 0.16px;
+    background: var(--cds-gray-90);
+    color: var(--cds-gray-30);
+    padding: 8px 16px;
+  }
+
+  .quad { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .tile {
+    background: var(--cds-layer-01);
+    padding: 16px;
+    min-height: 120px;
+  }
+  .tile-num { font: 600 12px/1 var(--sans); letter-spacing: 0.32px; color: var(--cds-button-primary); margin-bottom: 8px; }
+  .tile h3 { font: 600 16px/1.4 var(--sans); margin-bottom: 6px; }
+  .tile p { font: 400 14px/1.29 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); }
+
+  /* Slide 2 challenge tiles — iconed, content-sized, vertically centred (not stretched/empty) */
+  .body-area > .quad.quad-challenge { flex: 0 1 auto; margin-top: auto; margin-bottom: auto; grid-auto-rows: auto; gap: 18px; }
+  .quad-challenge .tile { display: block; padding: 22px 24px; min-height: 0; }
+  .quad-challenge .tile-ic { display: block; width: 26px; height: 26px; color: var(--cds-button-primary); margin-bottom: 14px; }
+  .quad-challenge .tile-ic svg { width: 100%; height: 100%; display: block; }
+  .quad-challenge .tile h3 { font: 600 17px/1.3 var(--sans); margin-bottom: 8px; }
+  .quad-challenge .tile p { font: 400 14px/1.45 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); }
+
+  .callout {
+    margin-top: 16px;
+    padding: 14px 18px;
+    font: 400 14px/1.5 var(--sans);
+    letter-spacing: 0.16px;
+    background: var(--cds-blue-10);
+    color: var(--cds-text-primary);
+  }
+  .callout-error { background: var(--cds-red-10); }
+  .callout-info { background: var(--cds-blue-10); }
+
+  .score-row { display: flex; gap: 16px; margin-top: 12px; }
+  .score-tile {
+    flex: 1; background: var(--cds-background);
+    padding: 14px 16px;
+  }
+  .slide.layer-band .score-tile { background: var(--cds-layer-01); }
+  .score-val { font: 300 32px/1.17 var(--sans); color: var(--cds-button-primary); }
+  .score-lbl { font: 400 12px/1.33 var(--sans); letter-spacing: 0.32px; color: var(--cds-text-secondary); margin-top: 4px; }
+
+  .split-summary { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-top: 12px; align-items: stretch; }
+  .split-summary ul.compact { list-style: disc; padding-left: 18px; }
+  .split-summary li { font: 400 14px/1.5 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); margin-bottom: 12px; }
+  .split-summary li:last-child { margin-bottom: 0; }
+  .overall { margin-top: 0; align-self: stretch; display: flex; align-items: center; }
+
+  .stat-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+  .stat-col { background: var(--cds-layer-01); padding: 16px; }
+  .stat-big { font: 600 26px/1.2 var(--sans); color: var(--cds-button-primary); margin-bottom: 14px; }
+  .stat-col h3 { font: 600 16px/1.4 var(--sans); margin-bottom: 8px; }
+  .stat-col ul { list-style: none; }
+  .stat-col li { font: 400 13px/1.45 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); padding: 4px 0 4px 12px; border-left: 2px solid var(--cds-border-subtle); margin-bottom: 4px; }
+
+  .gap-map { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .gap-row { display: grid; grid-template-columns: 1fr 28px 1fr; gap: 8px; align-items: center; }
+  .gap-cell { background: var(--cds-background); padding: 10px 14px; font: 400 13px/1.4 var(--sans); letter-spacing: 0.16px; }
+  .slide.layer-band .gap-cell { background: var(--cds-layer-01); }
+  .gap-cell.impact p { margin-top: 6px; color: var(--cds-text-secondary); }
+  .gap-arrow { text-align: center; color: var(--cds-button-primary); font-weight: 600; }
+
+  .split-radar { display: grid; grid-template-columns: 350px 1fr; gap: 24px; align-items: center; }
+  .radar-wrap { display: flex; flex-direction: column; align-items: center; }
+  .radar { width: 340px; height: 274px; }
+  .radar-grid { fill: none; stroke: var(--cds-border-subtle); stroke-width: 1; }
+  .radar-axis { stroke: var(--cds-border-subtle); stroke-width: 1; }
+  .radar-target { fill: rgba(36,161,72,.05); stroke: var(--cds-support-success); stroke-width: 1.5; stroke-dasharray: 4 3; }
+  .radar-current { fill: rgba(15,98,254,.22); stroke: var(--cds-button-primary); stroke-width: 2.5; }
+  .radar-label { font: 400 11px var(--sans); fill: var(--cds-text-secondary); }
+  .radar-legend { display: flex; gap: 16px; margin-top: 8px; font: 400 12px/1.33 var(--sans); letter-spacing: 0.32px; color: var(--cds-text-helper); }
+  .swatch { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+  .swatch.target { background: var(--cds-support-success); }
+  .swatch.current { background: var(--cds-button-primary); }
+
+  .pillar-list { display: flex; flex-direction: column; gap: 8px; }
+  .pillar-item { background: var(--cds-layer-01); padding: 12px 16px; }
+  .pillar-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .pillar-name { font: 600 14px/1.29 var(--sans); letter-spacing: 0.16px; }
+  .pillar-score { font: 300 24px/1 var(--sans); color: var(--cds-button-primary); }
+  .pillar-item p { font: 400 12px/1.45 var(--sans); letter-spacing: 0.32px; color: var(--cds-text-secondary); }
+
+  .findings-recs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+  .findings-recs ul, .findings-recs ol { padding-left: 0; list-style: none; }
+  .findings-recs li { font: 400 13px/1.45 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); padding: 5px 0; border-bottom: 1px solid var(--cds-border-subtle); }
+  .rec-list li { display: flex; gap: 10px; align-items: flex-start; }
+  .rec-num { flex: none; font: 600 12px/1 var(--sans); color: var(--cds-button-primary); width: 18px; }
+  .takeaway {
+    margin-top: 12px; padding: 12px 16px;
+    background: var(--cds-blue-10);
+    font: 400 13px/1.5 var(--sans); letter-spacing: 0.16px;
+  }
+  .takeaway strong { color: var(--cds-text-primary); }
+  .pillar-slide.pillar-quality   .takeaway-tag { color: #be95ff; }
+  .pillar-slide.pillar-security  .takeaway-tag { color: #ff8389; }
+  .pillar-slide.pillar-lifecycle .takeaway-tag { color: #3ddbd9; }
+  .pillar-slide.pillar-operations .takeaway-tag { color: #6fdc8c; }
+
+  .guard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .guard-card { background: var(--cds-background); padding: 14px; }
+  .slide.layer-band .guard-card { background: var(--cds-layer-01); }
+  .guard-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .guard-type { font: 600 14px/1.29 var(--sans); letter-spacing: 0.16px; text-transform: uppercase; }
+  .guard-desc { font: 400 12px/1.45 var(--sans); letter-spacing: 0.32px; color: var(--cds-text-helper); margin-bottom: 10px; }
+  .guard-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .guard-cols .lbl { font: 600 11px/1 var(--sans); letter-spacing: 0.32px; text-transform: uppercase; color: var(--cds-text-helper); display: block; margin-bottom: 4px; }
+  .guard-cols p { font: 400 12px/1.45 var(--sans); letter-spacing: 0.32px; color: var(--cds-text-secondary); }
+
+  .table-wrap { overflow: hidden; margin-top: 10px; }
+  .data-table { width: 100%; border-collapse: collapse; font: 400 12px/1.4 var(--sans); letter-spacing: 0.16px; }
+  .data-table th { text-align: left; font-weight: 600; padding: 8px 10px; background: var(--cds-gray-100); color: #f4f4f4; }
+  .data-table td { padding: 7px 10px; vertical-align: top; border-bottom: 1px solid var(--cds-border-subtle); color: var(--cds-text-secondary); }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table .num { color: var(--cds-button-primary); font-weight: 600; width: 28px; }
+  .data-table.compact td { padding: 5px 8px; font-size: 11px; }
+  .phase-tag { font: 600 11px/1 var(--mono); color: var(--cds-button-primary); }
+
+
+  /* ---- Transformation timeline: a real time axis, not four floating cards ----
+     A continuous month spine (0 → 12+) carries four phase nodes at proportional
+     positions; each node drops to a card. Phases differ in width by duration. */
+  .timeline { margin-top: auto; margin-bottom: auto; }
+  /* inset the track so the 0% / 100% end-labels never clip into the slide padding */
+  .timeline-axis {
+    position: relative; height: 56px; margin: 0 30px;
+  }
+  /* the spine itself — a filled progression in IBM Blue, fading to subtle at the open end */
+  .timeline-axis::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 26px; height: 3px;
+    background: linear-gradient(90deg, var(--cds-button-primary) 0%, var(--cds-button-primary) 72%, var(--cds-border-subtle) 100%);
+  }
+  .tl-ticks { position: absolute; inset: 0; }
+  .tl-tick { position: absolute; top: 20px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .tl-tick i { width: 1px; height: 9px; background: var(--cds-border-subtle); display: block; }
+  .tl-tick span { font: 400 11px/1 var(--mono); letter-spacing: 0.04em; color: var(--cds-text-helper); white-space: nowrap; }
+  .tl-node {
+    position: absolute; top: 14px; transform: translateX(-50%);
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--cds-background); border: 2.5px solid var(--cds-button-primary);
+    display: flex; align-items: center; justify-content: center;
+    font: 600 13px/1 var(--sans); color: var(--cds-button-primary); z-index: 2;
+    box-shadow: 0 0 0 4px var(--cds-background);
+  }
+  .tl-node.pillar-security { border-color: var(--cds-support-error); color: var(--cds-support-error); }
+  .tl-node.pillar-lifecycle { border-color: #007d79; color: #007d79; }
+  .tl-node.pillar-operations { border-color: #198038; color: #198038; }
+
+  .timeline-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 10px; }
+  .tl-card { position: relative; background: var(--cds-layer-01); padding: 16px 18px; }
+  /* a short stem visually tying each card up to its node on the spine */
+  .tl-card::before {
+    content: ""; position: absolute; left: 22px; top: -10px; width: 2px; height: 10px;
+    background: var(--cds-button-primary);
+  }
+  .tl-card.pillar-security::before { background: var(--cds-support-error); }
+  .tl-card.pillar-lifecycle::before { background: #007d79; }
+  .tl-card.pillar-operations::before { background: #198038; }
+  .tl-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .tl-phase { font: 600 14px/1.29 var(--sans); letter-spacing: 0.16px; text-transform: uppercase; }
+  .tl-span { font: 400 11px/1 var(--mono); letter-spacing: 0.04em; color: var(--cds-text-helper); white-space: nowrap; }
+  .tl-pillar { display: block; font: 600 10px/1.3 var(--sans); letter-spacing: 0.32px; text-transform: uppercase; color: var(--cds-button-primary); margin-bottom: 10px; }
+  .tl-card.pillar-security .tl-pillar { color: var(--cds-support-error); }
+  .tl-card.pillar-lifecycle .tl-pillar { color: #007d79; }
+  .tl-card.pillar-operations .tl-pillar { color: #198038; }
+  .tl-card ul { list-style: none; }
+  .tl-card li { font: 400 13px/1.45 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); padding: 3px 0 3px 12px; border-left: 2px solid var(--cds-border-subtle); margin-bottom: 6px; }
+  .tl-card li:last-child { margin-bottom: 0; }
+
+  .benefit-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 12px; }
+  .benefit-col { background: var(--cds-background); padding: 16px; }
+  .slide.layer-band .benefit-col { background: var(--cds-layer-01); }
+  .benefit-col h3 { font: 600 16px/1.4 var(--sans); color: var(--cds-button-primary); margin-bottom: 10px; padding-bottom: 8px; border-bottom: 2px solid var(--cds-button-primary); }
+  .benefit-col li { font: 400 13px/1.45 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); margin-bottom: 5px; list-style: none; padding-left: 12px; border-left: 2px solid var(--cds-border-subtle); }
+
+  .value-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 12px; }
+  .value-stat { background: var(--cds-layer-01); padding: 16px; border-bottom: 2px solid var(--cds-border-subtle); }
+  .value-stat.hot { border-color: var(--cds-button-primary); }
+  .value-stat .v { font: 300 36px/1.17 var(--sans); color: var(--cds-text-primary); }
+  .value-stat.hot .v { color: var(--cds-button-primary); }
+  .value-stat .k { font: 400 13px/1.45 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); margin-top: 4px; }
+  .value-detail { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; padding: 14px; }
+  .value-block h4 { font: 600 13px/1.3 var(--sans); margin-bottom: 4px; }
+  .value-block p { font: 400 12px/1.45 var(--sans); letter-spacing: 0.32px; color: var(--cds-text-secondary); }
+
+  .process-flow { display: flex; align-items: stretch; gap: 0; margin-top: 12px; }
+  .process-step { flex: 1; background: var(--cds-layer-01); padding: 14px; }
+  .step-label { display: block; font: 600 13px/1.29 var(--sans); letter-spacing: 0.16px; text-transform: uppercase; color: var(--cds-button-primary); margin-bottom: 8px; }
+  .process-step li { font: 400 12px/1.45 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); margin-bottom: 3px; list-style: disc; margin-left: 14px; }
+  .process-arrow { flex: none; width: 28px; display: flex; align-items: center; justify-content: center; color: var(--cds-button-primary); font-size: 18px; font-weight: 600; }
+
+  .matrix .mat-pillar { font-weight: 600; background: var(--cds-layer-01); color: var(--cds-text-primary); white-space: nowrap; }
+  .matrix .mat-cell { font-size: 10px; line-height: 1.35; max-width: 140px; }
+  .matrix .mat-hit { background: var(--cds-blue-10); color: var(--cds-text-primary); position: relative; outline: 2px solid var(--cds-button-primary); outline-offset: -2px; }
+  .matrix .mat-score { font: 300 20px/1 var(--sans); color: var(--cds-button-primary); text-align: center; }
+
+  .roadmap-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+  .roadmap-phase { background: var(--cds-layer-01); padding: 12px; border-top: 3px solid var(--cds-button-primary); }
+  .roadmap-phase.pillar-security { border-color: var(--cds-support-error); }
+  .roadmap-phase.pillar-lifecycle { border-color: #007d79; }
+  .roadmap-phase.pillar-operations { border-color: #198038; }
+  .roadmap-phase h3 { font: 600 13px/1.29 var(--sans); letter-spacing: 0.16px; text-transform: uppercase; margin-bottom: 8px; }
+  .roadmap-phase li { font: 400 11px/1.4 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); list-style: none; padding: 2px 0 2px 8px; border-left: 2px solid var(--cds-border-subtle); margin-bottom: 3px; }
+  .outcome-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  .outcome { background: var(--cds-blue-10); padding: 8px 10px; font: 400 11px/1.4 var(--sans); letter-spacing: 0.16px; }
+  .outcome strong { display: block; color: var(--cds-text-primary); margin-bottom: 2px; }
+  .outcome span { color: var(--cds-text-helper); text-transform: uppercase; font-size: 10px; letter-spacing: 0.32px; }
+
+  .next-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 12px; }
+  .next-col h3 { font: 600 14px/1.29 var(--sans); letter-spacing: 0.16px; text-transform: uppercase; margin-bottom: 10px; color: var(--cds-button-primary); }
+  .next-col li { font: 400 13px/1.45 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); margin-bottom: 5px; list-style: disc; margin-left: 14px; }
+
+  .reveal { opacity: 0; transform: translateY(10px); animation: rise .55s var(--spring) forwards; }
+  .reveal.d1 { animation-delay: .06s; } .reveal.d2 { animation-delay: .16s; } .reveal.d3 { animation-delay: .28s; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+
+  #progress {
+    position: absolute; top: 0; left: 0; height: 3px;
+    background: var(--cds-button-primary);
+    width: 0; transition: width .35s var(--spring);
+    z-index: 30;
+  }
+  #counter {
+    position: absolute; right: 24px; bottom: 16px;
+    font: 400 12px/1 var(--sans); letter-spacing: 0.32px;
+    color: var(--cds-text-helper);
+    z-index: 30; user-select: none;
+    display: flex; align-items: center; gap: 12px;
+  }
+  #counter button {
+    background: none; border: none; cursor: pointer;
+    color: var(--cds-text-helper); font: 400 16px/1 var(--sans);
+    padding: 6px 8px;
+  }
+  #counter button:hover { background: var(--cds-layer-hover); color: var(--cds-text-primary); }
+  .dark-active #counter, .dark-active #counter button { color: var(--cds-gray-30); }
+  .dark-active #counter button:hover { background: rgba(255,255,255,.08); color: #f4f4f4; }
+  #counter button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: 1px; }
+
+  #help {
+    position: absolute; inset: 0; z-index: 40;
+    background: rgba(22,22,22,.55);
+    display: none; align-items: center; justify-content: center;
+  }
+  #help.open { display: flex; }
+  #help .panel {
+    background: var(--cds-background);
+    padding: 32px 40px; min-width: 360px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.3);
+  }
+  #help h3 { font: 300 28px/1.25 var(--sans); margin-bottom: 16px; }
+  #help td { font: 400 14px/2 var(--sans); color: var(--cds-text-secondary); padding-right: 24px; }
+  #help td:first-child { font-family: var(--mono); font-size: 13px; color: var(--cds-text-primary); }
+
+  .table-slide .body-area { justify-content: flex-start; padding-top: 0; overflow: hidden; }
+  .table-slide h2 { font-size: 26px; margin-bottom: 4px; }
+  .table-slide .lede { font-size: 14px; margin-bottom: 4px; }
+  .table-slide .footnote { margin-top: 8px; }
+  .table-wrap { max-height: 420px; overflow: hidden; }
+  .matrix-slide .table-wrap { max-height: 380px; }
+  .matrix-slide .data-table { font-size: 10px; }
+  .matrix-slide .data-table th { padding: 6px 6px; font-size: 10px; }
+  .matrix-slide .data-table td { padding: 5px 6px; }
+  .matrix .mat-cell { font-size: 9px; line-height: 1.3; max-width: 120px; }
+
+  /* Model-your-time-savings calculator (ported from IBM AdvArch TFAI producer guide) */
+  .calc { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: 30px; margin-top: 14px; align-items: start; }
+  .calc-inputs { display: flex; flex-direction: column; gap: 12px; }
+  .calc-group { display: flex; flex-direction: column; gap: 8px; }
+  .calc-tag { align-self: flex-start; font: 600 10px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 8px; background: var(--cds-yellow-10); color: #684e00; }
+  .calc-tag.after { background: var(--cds-blue-10); color: var(--cds-button-primary); }
+  .calc-tag.demand { background: var(--cds-layer-02); color: var(--cds-text-secondary); }
+  .cfield label { display: flex; justify-content: space-between; align-items: baseline; font: 400 12px/1.3 var(--sans); color: var(--cds-text-secondary); margin-bottom: 3px; }
+  .cfield output { font: 600 12px/1 var(--mono); color: var(--cds-text-primary); }
+  .cfield input[type=range] { width: 100%; height: 4px; accent-color: var(--cds-button-primary); cursor: pointer; }
+  .cfield .hint { font: 400 10px/1.3 var(--sans); color: var(--cds-text-helper); margin-top: 3px; }
+  .calc-bars-title { font: 400 12px/1.3 var(--sans); color: var(--cds-text-secondary); margin-bottom: 8px; }
+  .calc-scale { font-size: 10px; color: var(--cds-text-helper); }
+  .cbar { margin-bottom: 10px; }
+  .cbar-label { display: flex; align-items: center; gap: 7px; font: 600 11px/1 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); margin-bottom: 5px; }
+  .cbar-label::before { content: ""; width: 9px; height: 9px; flex: none; background: var(--cds-border-subtle); }
+  .cbar-label.lbl-manual::before { background: #ff832b; }
+  .cbar-label.lbl-agent::before { background: var(--cds-button-primary); }
+  .cbar-track { position: relative; display: flex; height: 26px; background: var(--cds-layer-01); }
+  .cbar-fill { flex: none; height: 100%; transition: width .3s var(--spring); }
+  .cbar-fill.queue { background: #ffd9be; }
+  .cbar-fill.build { background: #ff832b; }
+  .cbar-fill.run { background: var(--cds-button-primary); }
+  .cbar-fill.design { background: #4589ff; }
+  .cbar-fill.pr { background: #a6c8ff; }
+  .cbar-val { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font: 600 12px/1 var(--mono); color: var(--cds-text-primary); }
+  .calc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 0; font: 400 10px/1.4 var(--sans); color: var(--cds-text-helper); }
+  .calc-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .calc-legend span::before { content: ""; width: 9px; height: 9px; background: var(--cds-border-subtle); }
+  .calc-legend .lg-queue::before { background: #ffd9be; }
+  .calc-legend .lg-build::before { background: #ff832b; }
+  .calc-legend .lg-run::before { background: var(--cds-button-primary); }
+  .calc-legend .lg-design::before { background: #4589ff; }
+  .calc-legend .lg-pr::before { background: #a6c8ff; }
+  .calc-results { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .cres { background: var(--cds-layer-01); padding: 10px 12px; border-bottom: 2px solid var(--cds-border-subtle); }
+  .cres.hot { border-color: var(--cds-button-primary); }
+  .cres .num { font: 300 28px/1.1 var(--sans); color: var(--cds-text-primary); }
+  .cres .num em { font-style: normal; }
+  .cres.hot .num { color: var(--cds-button-primary); }
+  .cres .lab { font: 400 11px/1.3 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); margin-top: 3px; }
+  .slide.layer-band .calc-tag.demand { background: var(--cds-layer-02); }
+
+  /* ============================================================
+     Polish pass — fill the frame, card contrast, spacing, legibility
+     ============================================================ */
+
+  /* 1. Card contrast: grey tiles on white slides, white tiles on the band */
+  .guard-card, .gap-cell, .benefit-col { background: var(--cds-layer-01); }
+  .slide.layer-band .guard-card,
+  .slide.layer-band .gap-cell,
+  .slide.layer-band .benefit-col,
+  .slide.layer-band .score-tile { background: var(--cds-background); }
+
+  /* 2a. Two-row grids and dense panels stretch to fill the frame, content centred */
+  .body-area > .quad,
+  .body-area > .guard-grid,
+  .body-area > .findings-recs,
+  .body-area > .split-summary,
+  .body-area > .gap-map { flex: 1 1 auto; min-height: 0; }
+  .body-area > .quad,
+  .body-area > .guard-grid,
+  .body-area > .findings-recs { grid-auto-rows: minmax(0, 1fr); }
+  .gap-map { justify-content: space-between; }
+  .tile, .guard-card { display: flex; flex-direction: column; justify-content: center; }
+
+  /* 2b. Sparse single-row groups stay content-sized and centre vertically —
+         the standfirst stays tucked under the title, trailing notes drop to the foot */
+  .body-area > .stat-cols,
+  .body-area > .benefit-cols,
+  .body-area > .next-cols,
+  .body-area > .process-flow { margin-top: auto; margin-bottom: auto; }
+  .body-area > .roadmap-grid { margin-top: auto; }
+  .body-area > .outcome-row { margin-bottom: auto; }
+
+  /* 3. Comfortable internal spacing so cards read as full, not stubby;
+        bullets and text never touch the card edge */
+  .guard-card { padding: 16px; }
+  .stat-col, .benefit-col, .next-col { padding: 20px 22px; }
+  .process-step { padding: 16px 18px; }
+  .stat-col li, .benefit-col li { font-size: 14px; line-height: 1.5; margin-bottom: 9px; padding-top: 5px; padding-bottom: 5px; }
+  .next-col li, .process-step li { margin-left: 20px; margin-bottom: 9px; }
+  .next-col li { font-size: 14px; line-height: 1.5; }
+  .process-step li { font-size: 13px; }
+  .phase-col li { font-size: 13px; margin-bottom: 7px; }
+  .roadmap-phase li { font-size: 12px; margin-bottom: 6px; }
+
+  /* 4. Executive-summary "overall readiness" reads as a centred paragraph */
+  .overall { flex-direction: column; justify-content: center; align-items: stretch; }
+
+  /* 5. Tables: centre the grid between standfirst and footnote, restore legible sizing */
+  .table-slide .table-wrap { margin-top: auto; margin-bottom: auto; }
+  .data-table.compact td { padding: 7px 10px; font-size: 12px; }
+  .matrix-slide .table-wrap { max-height: 480px; }
+  .matrix-slide .data-table,
+  .matrix-slide .data-table th { font-size: 12px; }
+  .matrix-slide .data-table th { padding: 9px 8px; }
+  .matrix-slide .data-table td { padding: 9px 8px; }
+  .matrix .mat-cell { font-size: 11px; line-height: 1.4; max-width: 150px; }
+
+  /* 6. Nudge the smallest body text up for projection legibility */
+  .outcome { font-size: 12px; }
+  .outcome span { font-size: 11px; }
+  .cfield .hint, .calc-legend { font-size: 11px; }
+
+  /* ============================================================
+     IBM 2026 refresh — softer geometry, gentle depth, signature gradient
+     (Carbon bones kept: IBM Plex, IBM Blue, the rigor — just modernised)
+     ============================================================ */
+  :root {
+    --ibm-grad: linear-gradient(120deg, #0f62fe 0%, #8a3ffc 60%, #be35a7 100%);
+    --ibm-grad-soft: linear-gradient(135deg, #0f62fe 0%, #8a3ffc 100%);
+    --r-lg: 16px;
+    --r-md: 12px;
+    --r-sm: 8px;
+    /* hairline as a shadow-ring so colour accents (border-top/left) survive */
+    --elev: 0 0 0 1px rgba(22,22,22,.05), 0 2px 6px -2px rgba(16,24,40,.08), 0 16px 28px -16px rgba(16,24,40,.20);
+    --elev-sm: 0 0 0 1px rgba(22,22,22,.05), 0 2px 10px -4px rgba(16,24,40,.12);
+  }
+
+  /* Warmer, calmer canvas so white cards lift instead of sitting flat */
+  .slide { background: #fbfbfd; }
+  .slide.layer-band { background: #eef1f6; }
+
+  /* Unified soft card: white surface, gentle elevation, rounded corners */
+  .tile, .stat-col, .benefit-col, .next-col, .guard-card,
+  .score-tile, .gap-cell, .layer-01, .phase-col, .roadmap-phase,
+  .process-step, .cres, .value-stat, .pillar-item, .value-detail, .tl-card {
+    background: #ffffff;
+    border-radius: var(--r-md);
+    box-shadow: var(--elev);
+  }
+  .tile, .guard-card, .stat-col, .benefit-col, .next-col { border-radius: var(--r-lg); }
+  .slide.layer-band .guard-card,
+  .slide.layer-band .gap-cell,
+  .slide.layer-band .benefit-col,
+  .slide.layer-band .score-tile,
+  .slide.layer-band .layer-01 { background: #ffffff; }
+
+  /* Rounded containers, controls and accents */
+  .table-wrap { border-radius: var(--r-md); box-shadow: var(--elev); }
+  .callout, .takeaway, .outcome, .mono, .calc-tag, .tag { border-radius: var(--r-sm); }
+  .cbar-track { border-radius: var(--r-sm); overflow: hidden; }
+  #help .panel { border-radius: var(--r-lg); }
+  #counter button { border-radius: var(--r-sm); }
+
+  /* Signature gradient kept ONLY as a real background (progress rail + hero) —
+     never as gradient text. Hero numbers stay solid IBM Blue. */
+  #progress { background: var(--ibm-grad); height: 4px; }
+
+  /* Soften the stark black table header into IBM ink with a hint of depth */
+  .data-table th { background: #21272a; }
+
+  /* Richer "cosmic" hero / divider backgrounds */
+  .slide.hero {
+    background-color: #0c1018;
+    background-image:
+      radial-gradient(125% 135% at 90% -12%, rgba(190,53,167,.30) 0%, rgba(138,63,252,.24) 24%, rgba(15,98,254,.18) 48%, rgba(12,16,24,0) 72%),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 80px),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 80px),
+      linear-gradient(150deg, #15203c 0%, #131726 46%, #0c1018 80%);
+  }
+
+  /* ---- Cover & section dividers: structured, editorial, pillar-coded ---- */
+  .pillar-dots { display: flex; gap: 10px; }
+  .pillar-dots i { width: 11px; height: 11px; border-radius: 50%; display: block; flex: none; }
+  .pillar-dots i:nth-child(1) { background: #78a9ff; }
+  .pillar-dots i:nth-child(2) { background: #be95ff; }
+  .pillar-dots i:nth-child(3) { background: #ff8389; }
+  .pillar-dots i:nth-child(4) { background: #3ddbd9; }
+  .pillar-dots i:nth-child(5) { background: #6fdc8c; }
+
+  .title-slide .hero-cover { justify-content: flex-start; }
+  .hero-mid { margin-top: auto; margin-bottom: auto; }
+  .hero-kicker { display: flex; align-items: center; gap: 14px; font: 600 12px/1.4 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cds-gray-30); }
+  .hero-mark { width: 32px; height: 3px; border-radius: 2px; background: var(--ibm-grad); flex: none; }
+  .hero-mid h1 { font-size: 92px; line-height: 1.03; letter-spacing: -0.025em; }
+  .hero-client-row { display: flex; align-items: center; gap: 16px; margin-top: 22px; flex-wrap: wrap; }
+  .hero-client-row .title-client { margin-top: 0; font-size: 26px; }
+  .hero-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--cds-gray-50); flex: none; }
+  .hero-sub { font: 400 16px/1.4 var(--sans); color: var(--cds-gray-30); }
+  .hero-pillars { display: flex; gap: 26px; flex-wrap: wrap; align-items: center; }
+  .hero-pillars::before { content: "Assessed across"; font: 600 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: #8d8d8d; }
+  .hp { display: inline-flex; align-items: center; gap: 9px; font: 600 12px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--cds-gray-30); }
+  .hp i { width: 22px; height: 3px; border-radius: 2px; display: block; flex: none; }
+  .hp.automation i { background: #78a9ff; }
+  .hp.quality i    { background: #be95ff; }
+  .hp.security i   { background: #ff8389; }
+  .hp.lifecycle i  { background: #3ddbd9; }
+  .hp.operations i { background: #6fdc8c; }
+  .hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.13); }
+  .hero-meta { font: 400 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--cds-gray-50); }
+
+  .divider-body { justify-content: center; align-items: flex-start; text-align: left; }
+  .divider-head { display: flex; align-items: center; gap: 18px; margin-bottom: 16px; }
+  .divider-num { font: 300 64px/0.8 var(--mono); color: rgba(255,255,255,.16); }
+  .divider-body .eyebrow { margin-bottom: 0; font-size: 13px; }
+  .divider-body .display { font-size: 62px; line-height: 1.04; letter-spacing: -0.02em; max-width: 940px; }
+  .divider-body .lede { margin-top: 16px; max-width: 720px; }
+  .divider-body .pillar-dots { margin-top: 30px; }
+
+  /* ---- Critique fixes: exec-verdict hierarchy + projection legibility ---- */
+  .overall-band { font: 400 13px/1.2 var(--sans); color: var(--cds-text-secondary); margin-bottom: 6px; }
+  .overall-verdict { font: 300 36px/1.05 var(--sans); color: var(--cds-text-primary); margin-bottom: 12px; }
+  .overall-verdict b { font-weight: 600; color: var(--cds-button-primary); }
+  .overall-note { font: 400 14px/1.5 var(--sans); color: var(--cds-text-secondary); }
+  .matrix .mat-cell { font-size: 12px; }
+  .outcome span { font-size: 12px; }
+
+  /* ---- Findings & recommendations slides (8-12 and 14): findings band + action-plan row ----
+     Breaks the two half-empty boxes into a filled two-column findings card and a row of
+     numbered recommendation cards. No content removed. */
+  .body-area > .findings-recs {
+    display: flex; flex-direction: column; gap: 18px;
+    flex: 0 1 auto; margin-top: auto; margin-bottom: auto;
+  }
+  /* Findings: one card, items balanced across two columns */
+  .findings-recs .panel:not(.rec-panel) ul { column-count: 2; column-gap: 32px; }
+  .findings-recs .panel:not(.rec-panel) li { break-inside: avoid; }
+  /* Recommendations: shed the outer box (avoid nested cards), become a labelled action row */
+  .findings-recs .rec-panel { background: transparent; box-shadow: none; border-radius: 0; padding: 0; }
+  .findings-recs .rec-panel h3 { margin-bottom: 12px; }
+  .rec-list { display: flex; gap: 12px; }
+  .findings-recs .rec-list li {
+    flex: 1; display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+    padding: 14px 16px; border-bottom: none;
+    background: #ffffff; border-radius: var(--r-md); box-shadow: var(--elev-sm);
+    font: 400 13px/1.4 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-primary);
+  }
+  .findings-recs .rec-list .rec-num {
+    width: 28px; height: 28px; flex: none; border-radius: 50%;
+    background: var(--cds-button-primary); color: #ffffff;
+    display: flex; align-items: center; justify-content: center;
+    font: 600 14px/1 var(--sans);
+  }
+  .pillar-slide.pillar-quality   .rec-list .rec-num { background: #6929c4; }
+  .pillar-slide.pillar-security  .rec-list .rec-num { background: var(--cds-support-error); }
+  .pillar-slide.pillar-lifecycle .rec-list .rec-num { background: #007d79; }
+  .pillar-slide.pillar-operations .rec-list .rec-num { background: #198038; }
+
+  /* Key takeaway: high-contrast IBM-ink conclusion bar, lifted off the floor, tied to the band */
+  .pillar-slide .body-area > .findings-recs { margin-bottom: 0; }
+  .pillar-slide .body-area > .takeaway { margin-bottom: auto; }
+  .takeaway {
+    display: flex; align-items: flex-start; gap: 18px;
+    margin-top: 18px; padding: 16px 20px;
+    background: var(--cds-gray-100); color: #f4f4f4;
+    border-radius: var(--r-md); box-shadow: var(--elev-sm);
+  }
+  .takeaway-tag {
+    flex: none; padding-top: 2px;
+    font: 600 11px/1.5 var(--mono); letter-spacing: 0.08em; text-transform: uppercase;
+    color: #78a9ff;
+  }
+  .takeaway p { margin: 0; font: 400 15px/1.5 var(--sans); color: #f4f4f4; }
+
+  /* Before/After module-authoring comparison (precedes the calculator) */
+  .before-after { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
+  .body-area > .before-after { flex: 1 1 auto; min-height: 0; }
+  .ba-col { background: var(--cds-layer-01); padding: 16px 18px; border-top: 3px solid var(--cds-gray-30); display: flex; flex-direction: column; }
+  .ba-col.after { border-top-color: var(--cds-button-primary); }
+  .slide.layer-band .ba-col { background: var(--cds-background); }
+  .ba-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+  .ba-tag { flex: none; font: 600 10px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 8px; background: var(--cds-yellow-10); color: #684e00; }
+  .ba-col.after .ba-tag { background: #d0e2ff; color: var(--cds-button-primary); }
+  .ba-head h3 { font: 600 16px/1.2 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-primary); }
+  .ba-col ul { list-style: none; }
+  .ba-col ul { margin: 4px 0 auto; }
+  .ba-col li { position: relative; font: 400 14px/1.5 var(--sans); letter-spacing: 0.16px; color: var(--cds-text-secondary); padding-left: 16px; margin-bottom: 13px; }
+  .ba-col li::before { content: ""; position: absolute; left: 1px; top: 9px; width: 5px; height: 5px; border-radius: 50%; background: var(--cds-gray-30); }
+  .ba-col.after li::before { background: var(--cds-button-primary); }
+  .ba-summary { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--cds-border-subtle); font: 600 13px/1.4 var(--sans); color: var(--cds-text-primary); }
+  .ba-col.after .ba-summary { color: var(--cds-button-primary); }
+  .ba-summary .lbl { display: block; font: 600 10px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--cds-text-helper); margin-bottom: 5px; }
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+
+<section class="slide dark title-slide hero" data-name="Title">
+  <div class="body-area hero-cover">
+    <div class="hero-kicker reveal d1"><span class="hero-mark"></span>HashiCorp Resident Technology Services</div>
+    <div class="hero-mid">
+      <h1 class="reveal d2">AI Readiness<br />Assessment</h1>
+      <div class="hero-client-row reveal d3">
+        <span class="title-client">Pickles Auctions</span>
+        <span class="hero-dot"></span>
+        <span class="hero-sub">IaC maturity, end to end</span>
+      </div>
+    </div>
+    <div class="hero-pillars reveal d3">
+      <span class="hp automation"><i></i>Automation</span>
+      <span class="hp quality"><i></i>Quality</span>
+      <span class="hp security"><i></i>Security</span>
+      <span class="hp lifecycle"><i></i>Lifecycle</span>
+      <span class="hp operations"><i></i>Operations</span>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-name="The Challenge">
+  <h2>AI for Infrastructure is High-Reward, High-Risk</h2>
+  <div class="body-area">
+    <p class="lede">Without mature IaC foundations, AI agents amplify every gap in your infrastructure workflow</p>
+    <div class="quad quad-challenge">
+      <div class="tile">
+        <span class="tile-ic"><svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 7.6 7 8.7 4-1.1 7-4.3 7-8.7V6l-7-3Z"></path><path d="M12 9v4"></path><path d="M12 16h.01"></path></svg></span>
+        <h3>Security Risks</h3><p>Overprivileged agents risk infrastructure destruction, secret leakage, and policy violations</p>
+      </div>
+      <div class="tile">
+        <span class="tile-ic"><svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg></span>
+        <h3>Delivery Bottlenecks</h3><p>Platform teams are capacity-constrained; module demand outpaces delivery by weeks</p>
+      </div>
+      <div class="tile">
+        <span class="tile-ic"><svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2"></circle><circle cx="6" cy="18" r="2.2"></circle><circle cx="18" cy="12" r="2.2"></circle><path d="M8.2 6H12a3.8 3.8 0 0 1 3.8 3.8M8.2 18H12a3.8 3.8 0 0 0 3.8-3.8"></path></svg></span>
+        <h3>Workflow Immaturity</h3><p>Traditional IaC workflows weren't designed for AI velocity, and controls can't keep pace</p>
+      </div>
+      <div class="tile">
+        <span class="tile-ic"><svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"></circle><path d="M3.5 19a5.5 5.5 0 0 1 11 0"></path><path d="M16 5.2a3 3 0 0 1 0 5.6"></path><path d="M17.5 13.6A5.5 5.5 0 0 1 20.5 19"></path></svg></span>
+        <h3>Skill Gaps</h3><p>App teams lack infrastructure expertise; platform teams lack AI workflow experience</p>
+      </div>
+    </div>
+    <div class="takeaway"><span class="takeaway-tag">The stakes</span><p>The upside is real — but it holds only on a foundation that can govern change at AI speed. This assessment maps where Pickles must harden that foundation first.</p></div>
+  </div>
+</section>
+
+<section class="slide layer-band" data-name="Executive Summary">
+  <h2>Assessment Overview &amp; Key Findings</h2>
+  <div class="body-area">
+    <p class="lede">One-session structured discovery across five pillars of IaC maturity</p>
+    <div class="score-row"><div class="score-tile"><div class="score-val">2.5</div><div class="score-lbl">Automation</div></div><div class="score-tile"><div class="score-val">2.0</div><div class="score-lbl">Quality</div></div><div class="score-tile"><div class="score-val">2.0</div><div class="score-lbl">Security</div></div><div class="score-tile"><div class="score-val">2.0</div><div class="score-lbl">Lifecycle</div></div><div class="score-tile"><div class="score-val">2.0</div><div class="score-lbl">Operations</div></div></div>
+    <p class="caption">Maturity scored 1–5 per pillar from the discovery session</p>
+    <div class="split-summary">
+      <div class="layer-01 panel">
+        <h3>Key Findings</h3>
+        <ul class="compact"><li>135 modules in the private registry, but few carry Terraform tests; testing is routinely skipped under delivery pressure.</li><li>IaC coverage self-assessed at 20–30% of the estate; new AI workloads are 100% IaC, while legacy apps remain click ops.</li><li>Module authoring is the core bottleneck: roughly two days for an expert and up to two weeks for others.</li><li>No policy-as-code (Sentinel or TF policy) and no shift-left scanning; compliance is enforced manually.</li><li>Credentials are static, manually managed variable sets mapped per subscription; tracked by hand.</li><li>Central platform-as-a-service with no consumer self-service; low Terraform literacy blocks delegation.</li></ul>
+      </div>
+      <div class="callout callout-info overall">
+        <p class="overall-band">Overall readiness</p>
+        <p class="overall-verdict"><b>2.1</b> / 5 · Developing</p>
+        <p class="overall-note">A working HCP Terraform and registry foundation, held back by limited module testing, manual policy and credentials, and a single-team delivery model that AI-assisted authoring can help scale.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-name="Business Case">
+  <h2>The Business Case at a Glance</h2>
+  <div class="body-area">
+    <p class="lede">Faster delivery, consistent quality, and stronger compliance — the value of the IaC uplift</p>
+    <div class="stat-cols">
+      <div class="stat-col"><div class="stat-big">Faster Delivery</div><ul><li>App teams stop waiting weeks on the platform team</li><li>Projects ship without an infrastructure queue</li><li>Every engineer delivers at expert speed</li></ul></div>
+      <div class="stat-col"><div class="stat-big">Consistent Quality</div><ul><li>Automated tests in every module — today, only a small number</li><li>Breaking changes caught before they reach production</li><li>Less rework and firefighting under delivery pressure</li></ul></div>
+      <div class="stat-col"><div class="stat-big">Security &amp; Compliance</div><ul><li>Policy-as-code enforces compliance and cost rules on every change</li><li>Security checks run automatically, not as slow manual reviews</li><li>One governed standard across the whole estate — ~70–80% unmanaged today</li></ul></div>
+    </div>
+    <p class="footnote">An executive view of the value detailed later in this report.</p>
+  </div>
+</section>
+
+<section class="slide layer-band" data-name="AI Readiness Impact">
+  <h2>Your IaC Gaps Create AI Risks</h2>
+  <div class="body-area">
+    <p class="lede">Every gap, technical or organisational, becomes a multiplied risk when AI agents enter the workflow</p>
+    <div class="gap-map"><div class="gap-row"><div class="gap-cell">No policy-as-code or shift-left scanning; compliance is enforced manually</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-security">Security</span><p>AI agents operate without consistent guardrails</p></div></div><div class="gap-row"><div class="gap-cell">Plan and apply run together; no PR-level plan review on the monorepo</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-automation">Automation</span><p>AI changes can apply without plan review and may replace live infrastructure</p></div></div><div class="gap-row"><div class="gap-cell">Few modules have Terraform tests; changes are pushed and fixed in HCP Terraform</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-quality">Quality</span><p>AI-generated code reaches production without tested, pre-approved patterns</p></div></div><div class="gap-row"><div class="gap-cell">Static, long-lived credentials managed by hand in variable sets</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-security">Security</span><p>Long-lived static credentials give any automated actor a large blast radius</p></div></div><div class="gap-row"><div class="gap-cell">Module publishing is manual; no automated module lifecycle</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-lifecycle">Lifecycle</span><p>AI scales module reuse faster than manual updates can keep modules current</p></div></div><div class="gap-row"><div class="gap-cell">Single platform team owns everything; no consumer self-service</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-operations">Operations</span><p>AI adoption spreads across teams with no clear owner</p></div></div></div>
+    <p class="footnote">Each coloured tag maps to one of the five assessment pillars.</p>
+  </div>
+</section>
+
+<section class="slide dark divider hero" data-name="Findings">
+  <div class="body-area divider-body">
+    <div class="divider-head reveal d1"><span class="divider-num">01</span><span class="eyebrow">Part One</span></div>
+    <h2 class="display reveal d1">Assessment Findings</h2>
+    <p class="lede reveal d2">Pillar-by-pillar discovery across five dimensions of IaC maturity</p>
+  </div>
+</section>
+
+<section class="slide" data-name="Capability Framework">
+  <h2>Five Pillars of IaC Maturity</h2>
+  <div class="body-area split-radar">
+    <div class="radar-wrap"><svg class="radar" role="img" aria-label="Maturity radar chart">
+      <polygon points="150.0,128.0 170.9,143.2 162.9,167.8 137.1,167.8 129.1,143.2" class="radar-grid"></polygon><polygon points="150.0,106.0 191.8,136.4 175.9,185.6 124.1,185.6 108.2,136.4" class="radar-grid"></polygon><polygon points="150.0,84.0 212.8,129.6 188.8,203.4 111.2,203.4 87.2,129.6" class="radar-grid"></polygon><polygon points="150.0,62.0 233.7,122.8 201.7,221.2 98.3,221.2 66.3,122.8" class="radar-grid"></polygon><polygon points="150.0,40.0 254.6,116.0 214.7,239.0 85.3,239.0 45.4,116.0" class="radar-grid"></polygon>
+      <line x1="150" y1="150" x2="150.0" y2="40.0" class="radar-axis"></line><line x1="150" y1="150" x2="254.6" y2="116.0" class="radar-axis"></line><line x1="150" y1="150" x2="214.7" y2="239.0" class="radar-axis"></line><line x1="150" y1="150" x2="85.3" y2="239.0" class="radar-axis"></line><line x1="150" y1="150" x2="45.4" y2="116.0" class="radar-axis"></line>
+      <polygon points="150.0,62.0 233.7,122.8 201.7,221.2 98.3,221.2 66.3,122.8" class="radar-target"></polygon>
+      <polygon points="150.0,95.0 191.8,136.4 175.9,185.6 124.1,185.6 108.2,136.4" class="radar-current"></polygon>
+      <text x="150.0" y="18.0" class="radar-label">Automation</text><text x="275.5" y="109.2" class="radar-label">Quality</text><text x="227.6" y="256.8" class="radar-label">Security</text><text x="72.4" y="256.8" class="radar-label">Lifecycle</text><text x="24.5" y="109.2" class="radar-label">Operations</text>
+    </svg><div class="radar-legend"><span class="swatch target"></span> Target (6 mo)<span class="swatch current"></span> Current</div></div>
+    <div class="pillar-list"><div class="pillar-item"><div class="pillar-head"><span class="pillar-name">Automation</span><span class="pillar-score">2.5</span></div><p>Git structure, branching, change management, go-live controls</p></div><div class="pillar-item"><div class="pillar-head"><span class="pillar-name">Quality</span><span class="pillar-score">2.0</span></div><p>Testing, golden modules, GRC validation at template vs instance</p></div><div class="pillar-item"><div class="pillar-head"><span class="pillar-name">Security</span><span class="pillar-score">2.0</span></div><p>Credentials, policy controls, compliance process, approval gates</p></div><div class="pillar-item"><div class="pillar-head"><span class="pillar-name">Lifecycle</span><span class="pillar-score">2.0</span></div><p>Module update cadence, drift, Day 2 ops, provider lifecycle</p></div><div class="pillar-item"><div class="pillar-head"><span class="pillar-name">Operations</span><span class="pillar-score">2.0</span></div><p>RACIs, team topologies, EA visibility, self-service enablement</p></div></div>
+  </div>
+  <p class="footnote">Current sits at Developing (level 2). Managed (level 4) is a realistic 6-month goal; Optimized (level 5) a 12-month goal.</p>
+</section>
+
+<section class="slide pillar-slide pillar-automation" data-name="Automation Workflows">
+  <h2>Automation Workflows</h2>
+  <div class="body-area">
+    <p class="lede">How changes flow from code to infrastructure, and where bottlenecks exist</p>
+    <div class="findings-recs">
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>API-driven runs via GitHub Actions</li><li>Reusable workflows push to HCP Terraform, filtered by workspace and working directory</li><li>Monorepo on a single main branch</li><li>Per-environment subdirectories; no feature-branch isolation for changes</li><li>Plan and apply in one workflow</li><li>Manual approval gate on the workspace; no PR-level plan review between them</li><li>Speculative plans are inconsistent</li><li>Run locally; under delivery pressure, teams push and fix what breaks in HCP Terraform</li></ul></div>
+      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Formalise PR-gated plan review before apply</li><li><span class="rec-num">2</span>Separate plan and apply with an explicit approval gate</li><li><span class="rec-num">3</span>Introduce feature-branch isolation for changes on the monorepo</li><li><span class="rec-num">4</span>Codify variable sets and workspace wiring in IaC</li></ol></div>
+    </div>
+    <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>On a shared monorepo, reviewing the plan before apply is the priority. It makes every other change safe.</p></div>
+  </div>
+</section>
+
+<section class="slide pillar-slide pillar-quality" data-name="Quality Standards">
+  <h2>Quality Standards</h2>
+  <div class="body-area">
+    <p class="lede">Golden modules with baked-in compliance let you validate the template once instead of every deployment</p>
+    <div class="findings-recs">
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>135 modules, repo-per-module</li><li>Automated semantic versioning (chore/feat/fix prefixes; default bump is patch)</li><li>No automated module tests</li><li>A small number of modules have Terraform tests; most ship untested</li><li>Manual publishing to the PMR</li><li>Tag in GitHub, then publish by hand</li><li>terraform-docs largely unused</li><li>Copilot output preferred; no enforced module composition standards</li></ul></div>
+      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Establish a golden, tested module standard (the registry already exists)</li><li><span class="rec-num">2</span>Bake automated Terraform tests into every module (fmt, validate, lint, test)</li><li><span class="rec-num">3</span>Use AI to author and maintain module tests, with a verification loop</li><li><span class="rec-num">4</span>Define module composition standards and conventions</li></ol></div>
+    </div>
+    <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>Automated module testing is the biggest quality gap. Baking tests into every module is the fastest way to ship changes with confidence.</p></div>
+  </div>
+</section>
+
+<section class="slide pillar-slide pillar-security" data-name="Security &amp; Compliance">
+  <h2>Security &amp; Compliance</h2>
+  <div class="body-area">
+    <p class="lede">How compliance is enforced today, and whether it can scale with AI-driven velocity</p>
+    <div class="findings-recs">
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>Static, manual variable-set credentials</li><li>~17 workspaces share one Azure test variable set, organised per subscription</li><li>Subscription and identity sprawl</li><li>Credentials and subscription mappings are tracked by hand</li><li>No policy-as-code</li><li>No Sentinel or TF policy; no SKU, cost, or compliance guardrails</li><li>No shift-left scanning</li><li>No Checkov or Trivy; SonarCloud is used elsewhere but not on IaC</li></ul></div>
+      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Adopt dynamic credentials: OIDC trust from HCP Terraform to Azure</li><li><span class="rec-num">2</span>Adopt TF policy (HCL) for SKU/cost (FinOps) and compliance</li><li><span class="rec-num">3</span>Add shift-left scanning (Checkov, Trivy, SonarCloud) as pre-plan checks</li><li><span class="rec-num">4</span>Use policy guardrails to bound what automated changes can do</li></ol></div>
+    </div>
+    <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>Dynamic credentials and policy-as-code are foundational. Both need to be in place before AI agents are given access to infrastructure.</p></div>
+  </div>
+</section>
+
+<section class="slide pillar-slide pillar-lifecycle" data-name="Lifecycle Management">
+  <h2>Lifecycle Management</h2>
+  <div class="body-area">
+    <p class="lede">Module update cadence is the top Day 2 concern; AI can transform lifecycle for producers and consumers</p>
+    <div class="findings-recs">
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>Versioned, but no pre-PMR test gate</li><li>Automated semantic versioning per module; publishing is manual</li><li>Drift managed reactively</li><li>Yearly AKS upgrades limit state drift; legacy AKS sits in a separate repo</li><li>Modules change infrequently</li><li>Updates driven mainly by provider breaking changes and compliance requirements</li><li>No drift or upgrade automation</li><li>Day 2 operations are manual; no provider-upgrade workflows</li></ul></div>
+      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Add a pre-PMR test gate to the existing semantic releases</li><li><span class="rec-num">2</span>Automate module publishing on tag for consistent promotion</li><li><span class="rec-num">3</span>Add automated drift detection</li><li><span class="rec-num">4</span>Add automated provider-upgrade workflows</li><li><span class="rec-num">5</span>Use AI for Day 2 updates so module maintenance scales</li></ol></div>
+    </div>
+    <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>Lifecycle automation is where AI delivers the highest return, turning weeks of manual update work into hours.</p></div>
+  </div>
+</section>
+
+<section class="slide pillar-slide pillar-operations" data-name="Operational Excellence">
+  <h2>Operational Excellence</h2>
+  <div class="body-area">
+    <p class="lede">RACIs, team topologies, and EA visibility determine whether AI adoption scales or stalls</p>
+    <div class="findings-recs">
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>Central platform-as-a-service</li><li>Teams consume infrastructure but don't run Terraform, often not even a plan</li><li>Single-team governance</li><li>One platform team governs all workspaces today</li><li>Low Terraform literacy in teams</li><li>In-house Terraform training exists, but standards aren't shared org-wide</li><li>No consumer visibility</li><li>Teams receive RBAC access and a secret reference, not workspace visibility</li></ul></div>
+      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Define clear RACIs: who produces, consumes, and governs</li><li><span class="rec-num">2</span>Turn the in-house training into shared, org-wide standards</li><li><span class="rec-num">3</span>Reposition platform team as enabler with self-service model</li><li><span class="rec-num">4</span>Add estate visibility so drift and click-ops are surfaced</li></ol></div>
+    </div>
+    <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>Clear ownership and shared standards are prerequisites for scaling AI adoption across teams.</p></div>
+  </div>
+</section>
+
+<section class="slide layer-band" data-name="Guardrail Readiness">
+  <h2>Infrastructure Control Readiness</h2>
+  <div class="body-area">
+    <p class="lede">Four guardrail types assessed against current capabilities</p>
+    <div class="guard-grid"><div class="guard-card"><div class="guard-head"><span class="guard-type">Inherent</span><span class="tag tag-info">Partial</span></div>
+    <p class="guard-desc">Controls hardcoded into modules and cloud org policy</p>
+    <div class="guard-cols"><div><span class="lbl">Current</span><p>Azure RBAC via AD groups and a 135-module registry, but no compliance baked into modules</p></div><div><span class="lbl">Needed</span><p>Golden, tested modules with org policy and restrictions baked in</p></div></div></div><div class="guard-card"><div class="guard-head"><span class="guard-type">Preventative</span><span class="tag tag-info">Absent</span></div>
+    <p class="guard-desc">Controls that run at plan/apply time to block non-compliant changes</p>
+    <div class="guard-cols"><div><span class="lbl">Current</span><p>Manual approval gate on apply only; no policy-as-code and no pre-plan scanning</p></div><div><span class="lbl">Needed</span><p>TF policy (HCL) enforced at plan/apply plus Checkov/Trivy run tasks</p></div></div></div><div class="guard-card"><div class="guard-head"><span class="guard-type">Detective</span><span class="tag tag-info">Minimal</span></div>
+    <p class="guard-desc">Controls that scan deployed infrastructure for compliance drift</p>
+    <div class="guard-cols"><div><span class="lbl">Current</span><p>Yearly AKS upgrades to limit drift; no continuous drift or compliance scanning</p></div><div><span class="lbl">Needed</span><p>Continuous drift detection and compliance scanning across the estate</p></div></div></div><div class="guard-card"><div class="guard-head"><span class="guard-type">Remediative</span><span class="tag tag-info">None</span></div>
+    <p class="guard-desc">Controls that auto-correct non-compliant infrastructure</p>
+    <div class="guard-cols"><div><span class="lbl">Current</span><p>No auto-remediation; click-ops fixes applied manually</p></div><div><span class="lbl">Needed</span><p>Agent-assisted remediation loops, after inherent and preventative controls land</p></div></div></div></div>
+    <p class="footnote">Policy enforcement and secrets management are foundational — policy-as-code, dynamic credentials, and just-in-time secrets must be in place before AI agents access infrastructure.</p>
+  </div>
+</section>
+
+<section class="slide" data-name="Additional Scope">
+  <h2>Additional Findings from Engagement</h2>
+  <div class="body-area">
+    <p class="lede">Topics identified during the engagement that extend beyond the maturity assessment</p>
+    <div class="findings-recs">
+      <div class="layer-01 panel"><h3>Identified in Engagement</h3><ul>
+        <li><strong>Self-service for the service desk</strong> — no-code provisioning concern</li>
+        <li><strong>ITSM / change-management integration</strong> — ServiceNow / Jira Service Management</li>
+        <li><strong>Ephemeral environments via Backstage</strong> — Terraform Stacks for on-demand envs</li>
+        <li><strong>FinOps-driven policy</strong> — govern SKUs and tie budgets to lifecycle stage</li>
+      </ul></div>
+      <div class="layer-01 panel rec-panel"><h3>Recommended Next Steps</h3><ol class="rec-list">
+        <li><span class="rec-num">1</span>Adopt the Terraform developer catalog / blueprints (GA H2)</li>
+        <li><span class="rec-num">2</span>Defer ITSM integration until foundational module/testing work lands</li>
+        <li><span class="rec-num">3</span>Pilot Terraform Stacks for on-demand environments once golden modules are mature</li>
+        <li><span class="rec-num">4</span>Stage TF policy by environment: budget/SKU at POC/MVP, compliance/HA gates at prod</li>
+      </ol></div>
+    </div>
+    <p class="footnote">These topics represent additional transformation opportunities identified during the engagement.</p>
+  </div>
+</section>
+
+<section class="slide dark divider hero" data-name="Transformation">
+  <div class="body-area divider-body">
+    <div class="divider-head reveal d1"><span class="divider-num">02</span><span class="eyebrow">Part Two</span></div>
+    <h2 class="display reveal d1">Transformation Roadmap</h2>
+    <p class="lede reveal d2">From assessment findings to a phased path to AI-ready infrastructure</p>
+  </div>
+</section>
+
+<section class="slide table-slide" data-name="Gap Inventory">
+  <h2>Prioritised Gap Inventory</h2>
+  <div class="body-area">
+    <p class="lede">Gaps ranked by risk and impact across all five pillars</p>
+    <div class="table-wrap layer-01"><table class="data-table compact"><thead><tr><th>#</th><th>Gap</th><th>Risk if Unaddressed</th><th>Pillar</th><th>Priority</th></tr></thead><tbody><tr><td class="num">1</td><td>No automated module testing</td><td>Untested modules reach the PMR; breaking changes hit consumers in prod</td><td><span class="tag tag-quality">Quality</span></td><td><span class="tag tag-error">Critical</span></td></tr><tr><td class="num">2</td><td>No policy-as-code (Sentinel / TF policy)</td><td>Compliance enforced manually; no SKU/cost guardrails; unsafe for AI agents</td><td><span class="tag tag-security">Security</span></td><td><span class="tag tag-error">Critical</span></td></tr><tr><td class="num">3</td><td>Static, manually-managed credentials</td><td>Long-lived secrets and team-held subscription mapping; large blast radius</td><td><span class="tag tag-security">Security</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">4</td><td>No PR-level plan review on the monorepo</td><td>Plan+apply run together; one bad change can break many workspaces</td><td><span class="tag tag-automation">Automation</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">5</td><td>Module authoring bottleneck (days to weeks)</td><td>Module build-out blocks every project; still the constraint after two years</td><td><span class="tag tag-quality">Quality</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">6</td><td>No shift-left scanning on IaC</td><td>Misconfigurations surface late or in prod; no automated quality gate</td><td><span class="tag tag-security">Security</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">7</td><td>Manual module publishing to the PMR</td><td>Slow, error-prone promotion; tag-based flow won't trigger HCP Terraform tests</td><td><span class="tag tag-lifecycle">Lifecycle</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">8</td><td>No automated drift detection / provider-upgrade workflow</td><td>Drift accrues between yearly AKS upgrades; AzureRM breaks handled reactively</td><td><span class="tag tag-lifecycle">Lifecycle</span></td><td><span class="tag tag-info">Medium</span></td></tr><tr><td class="num">9</td><td>No consumer self-service or RACIs; low TF literacy</td><td>Platform team is a single point of delivery; can't delegate or scale</td><td><span class="tag tag-operations">Operations</span></td><td><span class="tag tag-info">Medium</span></td></tr><tr><td class="num">10</td><td>~70–80% of estate outside IaC; legacy click ops</td><td>Drift, inconsistency, and no guardrails across the unmanaged majority</td><td><span class="tag tag-operations">Operations</span></td><td><span class="tag tag-info">Medium</span></td></tr></tbody></table></div>
+    <p class="footnote"><strong>2 Critical, 5 High, 3 Medium</strong> — module testing and policy-as-code must close before AI agents are granted infrastructure access.</p>
+  </div>
+</section>
+
+<section class="slide table-slide" data-name="Gap Mapping">
+  <h2>Gap-to-Recommendation Mapping</h2>
+  <div class="body-area">
+    <p class="lede">Each gap maps to a specific remediation action within the transformation roadmap</p>
+    <div class="table-wrap layer-01"><table class="data-table"><thead><tr><th>Gap</th><th>Remediation</th><th>Phase</th><th>Pillar</th></tr></thead><tbody><tr><td>No module testing</td><td>AI-authored Terraform tests baked into every module workflow</td><td><span class="phase-tag">Phase 1</span></td><td><span class="tag tag-quality">Quality</span></td></tr><tr><td>No policy-as-code</td><td>Agentic TF policy (HCL) for SKU/cost + compliance</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-security">Security</span></td></tr><tr><td>Static credentials</td><td>OIDC trust from HCP Terraform to Azure</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-security">Security</span></td></tr><tr><td>No PR plan review</td><td>PR-gated plan with decorations across all workspaces</td><td><span class="phase-tag">Phase 1</span></td><td><span class="tag tag-automation">Automation</span></td></tr><tr><td>Module bottleneck</td><td>Standardised AI module-authoring workflow (days → hours)</td><td><span class="phase-tag">Phase 1</span></td><td><span class="tag tag-quality">Quality</span></td></tr><tr><td>No shift-left scanning</td><td>Checkov/Trivy + SonarCloud run tasks, failures auto-fixed by agent</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-security">Security</span></td></tr><tr><td>Manual publishing</td><td>Automated tag → PMR publish with a pre-PMR test gate</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-lifecycle">Lifecycle</span></td></tr><tr><td>No drift/upgrade automation</td><td>AI Day 2 workflows: drift detection and provider upgrades</td><td><span class="phase-tag">Phase 3</span></td><td><span class="tag tag-lifecycle">Lifecycle</span></td></tr><tr><td>No self-service / RACIs</td><td>Terraform developer catalog + golden modules; RACIs and CCoE</td><td><span class="phase-tag">Phase 3</span></td><td><span class="tag tag-operations">Operations</span></td></tr><tr><td>Estate outside IaC</td><td>Phased import/recreate of the unmanaged estate via AI-assisted authoring</td><td><span class="phase-tag">Phase 3</span></td><td><span class="tag tag-operations">Operations</span></td></tr></tbody></table></div>
+    <p class="footnote">Phase 1 addresses critical and foundational gaps; Phases 2–3 build on the foundation.</p>
+  </div>
+</section>
+
+<section class="slide" data-name="Timeline">
+  <h2>Transformation Timeline</h2>
+  <div class="body-area">
+    <p class="lede">A phased path to AI-ready infrastructure, sequenced by dependency and risk</p>
+    <div class="timeline">
+      <div class="timeline-axis" role="presentation">
+        <div class="tl-ticks">
+          <span class="tl-tick" style="left:0%"><i></i><span>Month 0</span></span>
+          <span class="tl-tick" style="left:25%"><i></i><span>3</span></span>
+          <span class="tl-tick" style="left:50%"><i></i><span>6</span></span>
+          <span class="tl-tick" style="left:75%"><i></i><span>9</span></span>
+          <span class="tl-tick" style="left:100%"><i></i><span>12+</span></span>
+        </div>
+        <span class="tl-node pillar-automation" style="left:12.5%">1</span>
+        <span class="tl-node pillar-security" style="left:37.5%">2</span>
+        <span class="tl-node pillar-lifecycle" style="left:62.5%">3</span>
+        <span class="tl-node pillar-operations" style="left:87.5%">4</span>
+      </div>
+      <div class="timeline-cards">
+        <div class="tl-card pillar-automation">
+          <div class="tl-card-head"><span class="tl-phase">Foundation</span><span class="tl-span">0–3 mo</span></div>
+          <span class="tl-pillar">Automation &amp; Quality</span>
+          <ul><li>AI module authoring (days → hours)</li><li>AI-authored module tests</li><li>PR-gated plan review + decorations</li><li>Codify variable sets in IaC</li></ul>
+        </div>
+        <div class="tl-card pillar-security">
+          <div class="tl-card-head"><span class="tl-phase">Enable</span><span class="tl-span">3–6 mo</span></div>
+          <span class="tl-pillar">Security</span>
+          <ul><li>Dynamic credentials (OIDC to Azure)</li><li>Policy-as-code + shift-left scanning</li><li>Policy-driven cost controls</li><li>Automated publishing + pre-PMR test gate</li></ul>
+        </div>
+        <div class="tl-card pillar-lifecycle">
+          <div class="tl-card-head"><span class="tl-phase">Accelerate</span><span class="tl-span">6–9 mo</span></div>
+          <span class="tl-pillar">Lifecycle</span>
+          <ul><li>AI Day 2: drift + provider upgrades</li><li>AI consumption, catalog, estate import</li></ul>
+        </div>
+        <div class="tl-card pillar-operations">
+          <div class="tl-card-head"><span class="tl-phase">Scale</span><span class="tl-span">9–12+ mo</span></div>
+          <span class="tl-pillar">Operations</span>
+          <ul><li>Org-wide self-service (SSO)</li><li>Stacks + Backstage envs</li><li>Cloud CoE + estate dashboards</li></ul>
+        </div>
+      </div>
+    </div>
+    <p class="footnote">Phase 1 starts immediately — local tests and PR-gated review need no cloud credentials; later phases unlock as guardrails land.</p>
+  </div>
+</section>
+
+<section class="slide layer-band" data-name="Business Benefits">
+  <h2>The Case for Investment</h2>
+  <div class="body-area">
+    <p class="lede">What the uplift delivers: faster delivery, consistent quality, and trusted AI adoption</p>
+    <div class="benefit-cols">
+      <div class="benefit-col"><h3>Faster Delivery</h3><ul><li>Module authoring from days to hours</li><li>Unblock projects waiting on infrastructure</li><li>Shorter path from request to live</li><li>Frees platform-team capacity</li><li>The same speed for every engineer</li></ul></div>
+      <div class="benefit-col"><h3>Consistent Quality</h3><ul><li>Tests, policy, and scanning baked into every module</li><li>Fewer breaking changes in production</li><li>Standardised modules across all teams</li><li>Less rework and firefighting</li><li>Confidence to publish to the registry</li></ul></div>
+      <div class="benefit-col"><h3>Trusted AI at Scale</h3><ul><li>Pre-approved patterns by default</li><li>Guardrails let AI agents be trusted with infrastructure</li><li>Self-service consumption from the registry</li><li>Cost and compliance controls (FinOps)</li><li>A safe path from POC to production</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-name="Module Authoring">
+  <h2>Module Authoring, Before and After</h2>
+  <div class="body-area">
+    <p class="lede">How a new Terraform module gets built today vs agentic</p>
+    <div class="before-after">
+      <div class="ba-col today">
+        <div class="ba-head"><span class="ba-tag">Today</span><h3>Manual authoring</h3></div>
+        <ul>
+          <li>A new module queues behind the platform team, then moves through design, build, security review, and manual publishing to the PMR — two days for an expert, up to two weeks for everyone else.</li>
+          <li>Tests are written by hand, if at all — a small number of the 135 registry modules carry Terraform tests — so quality rides on who authored it, and defects surface downstream where they cost most.</li>
+          <li>Modules are authored without enforced composition standards, so structure and quality vary from one module to the next.</li>
+          <li>With no consumer self-service and low Terraform literacy, new modules funnel through a single platform team — so supply is capped by that team's capacity.</li>
+          <li>Authoring is serial — modules are built one at a time, so requests from different teams can't progress in parallel.</li>
+        </ul>
+        <p class="ba-summary"><span class="lbl">The cost</span>Every project waits on the same scarce module-authoring capacity.</p>
+      </div>
+      <div class="ba-col after">
+        <div class="ba-head"><span class="ba-tag">After</span><h3>Module Authoring — Agentic workflow</h3></div>
+        <ul>
+          <li>A human agrees the module's contract and standards once; the agent authors to spec — effort shifts from writing modules to deciding what good looks like, and authoring drops from days to hours.</li>
+          <li>Tests are generated from the contract and run inside the agent's loop, so quality is built in before a human reviews — defects caught at the cheapest point, not after the PMR.</li>
+          <li>Publishing is automated through CI/CD with a pre-PMR test gate, so every module ships consistent and consumers trust the registry instead of re-reviewing it.</li>
+          <li>Platform engineers review and approve instead of authoring — the same team produces far more modules without growing.</li>
+          <li>Authoring is concurrent — agents build many modules in parallel, so simultaneous requests no longer wait on each other.</li>
+        </ul>
+        <p class="ba-summary"><span class="lbl">The outcome</span>Module supply scales with demand, not platform headcount.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-name="Business Value">
+  <h2>Transforming the Way You Operate</h2>
+  <div class="body-area">
+    <p class="lede">Model your own time savings — module delivery today vs. the agentic workflow, across your yearly demand</p>
+    <div class="calc">
+      <div class="calc-inputs">
+        <div class="calc-group">
+          <span class="calc-tag">Today · Manual</span>
+          <div class="cfield">Backlog wait 2 weeks<p class="hint">Weeks a request waits in the platform team's queue</p></div>
+          <div class="cfield">Build &amp; publish 1 week<p class="hint">Working days through design, build, review, publish</p></div>
+        </div>
+        <div class="calc-group">
+          <span class="calc-tag after">After · Agentic</span>
+          <div class="cfield">Agent run 1 hour<p class="hint">Autonomous run inside the verification loop — no human time</p></div>
+          <div class="cfield">Design review 4 hours<p class="hint">Human agrees the spec before code</p></div>
+          <div class="cfield">PR review 4 hours<p class="hint">Human approves before merge &amp; publish</p></div>
+        </div>
+        <div class="calc-group">
+          <span class="calc-tag demand">Your demand</span>
+          <div class="cfield">Modules per year 100<p class="hint">New modules plus uplifts on the same workflow</p></div>
+        </div>
+      </div>
+      <div class="calc-output">
+        <p class="calc-bars-title">How long an app team waits for a new module <span class="calc-scale">· compressed scale</span></p>
+        <div class="calc-bars" aria-live="polite">
+          <div class="cbar"><span class="cbar-label lbl-manual">Today · Manual</span><div class="cbar-track"><div class="cbar-fill queue" id="bar-queue"></div><div class="cbar-fill build" id="bar-manual"></div><span class="cbar-val" id="val-manual"></span></div></div>
+          <div class="cbar"><span class="cbar-label lbl-agent">After · Agentic</span><div class="cbar-track"><div class="cbar-fill run" id="bar-run"></div><div class="cbar-fill design" id="bar-design"></div><div class="cbar-fill pr" id="bar-pr"></div><span class="cbar-val" id="val-agent"></span></div></div>
+        </div>
+        <div class="calc-legend"><span class="lg-queue">Backlog wait</span><span class="lg-build">Build &amp; publish</span><span class="lg-run">Agent run</span><span class="lg-design">Design review</span><span class="lg-pr">PR review</span></div>
+        <div class="calc-results">
+          <div class="cres"><p class="num" id="res-wait"> - </p><p class="lab">Consumer wait, before → after</p></div>
+          <div class="cres"><p class="num"><em id="res-mult"> - </em></p><p class="lab">Faster for the consuming team</p></div>
+          <div class="cres"><p class="num" id="res-hours"> - </p><p class="lab">Engineering hours saved / year</p></div>
+          <div class="cres hot"><p class="num" id="res-fte"> - </p><p class="lab">FTE-equivalent capacity returned</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="slide dark title-slide hero" data-name="Thank You">
+  <div class="body-area statement">
+    <h1 class="display reveal d1">Thank You</h1>
+    <p class="lede reveal d2">AI Readiness Assessment · Pickles Auctions</p>
+    <p class="mono reveal d3">HashiCorp Resident Technology Services</p>
+  </div>
+</section>
+
+<section class="slide dark divider hero" data-name="Appendix">
+  <div class="body-area divider-body">
+    <div class="divider-head reveal d1"><span class="divider-num">A</span><span class="eyebrow">Appendix</span></div>
+    <h2 class="display reveal d1">Reference &amp; Supporting Detail</h2>
+    <p class="lede reveal d2">Assessment method, the maturity matrix, roadmap detail, and recommended next steps</p>
+  </div>
+</section>
+
+<section class="slide" data-name="Assessment Process">
+  <h2>Value Stream Mapping + Structured Discovery</h2>
+  <div class="body-area">
+    <p class="lede">Map your delivery flow, then assess capability across five pillars</p>
+    <div class="process-flow">
+      <div class="process-step"><span class="step-label">Value Stream Map</span><ul><li>End-to-end IaC delivery flow</li><li>Bottleneck identification</li><li>GRC &amp; change board gates</li><li>Wait time vs work time</li></ul></div>
+      <div class="process-arrow">→</div>
+      <div class="process-step"><span class="step-label">Discover</span><ul><li>Stakeholder interviews</li><li>Workflow walkthroughs</li><li>People &amp; process review</li><li>Pain points &amp; friction</li></ul></div>
+      <div class="process-arrow">→</div>
+      <div class="process-step"><span class="step-label">Assess</span><ul><li>Pillar-by-pillar scoring</li><li>Gap identification</li><li>Risk prioritization</li><li>AI readiness correlation</li></ul></div>
+      <div class="process-arrow">→</div>
+      <div class="process-step"><span class="step-label">Report</span><ul><li>Maturity scorecard</li><li>Prioritized roadmap</li><li>Quick wins identification</li><li>Executive summary</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide table-slide matrix-slide" data-name="Maturity Matrix">
+  <h2>IaC Capability Maturity Assessment Matrix</h2>
+  <div class="body-area">
+    <p class="lede">Scoring framework aligned to DevOps maturity model / CMM</p>
+    <div class="table-wrap layer-01"><table class="data-table matrix"><thead><tr><th>Pillar</th><th>1 Ad Hoc</th><th>2 Developing</th><th>3 Defined</th><th>4 Managed</th><th>5 Optimized</th><th>Score</th></tr></thead><tbody><tr><th class="mat-pillar">Automation Workflows</th><td class="mat-cell">No IaC workflow. Manual changes</td><td class="mat-cell mat-hit">Basic Git structure. Inconsistent branching</td><td class="mat-cell mat-hit">Documented workflow. Basic branching</td><td class="mat-cell">Automated GitOps. Enforced branch protection</td><td class="mat-cell">Self-service Git. Policy-enforced approvals</td><td class="mat-score">2.5</td></tr><tr><th class="mat-pillar">Quality Standards</th><td class="mat-cell">No testing. No registry. No versioning</td><td class="mat-cell mat-hit">Inconsistent testing. Manual publishing</td><td class="mat-cell">Defined test approach. Semantic versioning</td><td class="mat-cell">Test framework in CI/CD. Automated publishing</td><td class="mat-cell">Automated testing gates. Lifecycle tracking</td><td class="mat-score">2.0</td></tr><tr><th class="mat-pillar">Security &amp; Compliance</th><td class="mat-cell">No standards. Distributed secrets. No policy</td><td class="mat-cell mat-hit">Static secrets. Manual review. Basic policies</td><td class="mat-cell">Centralised secrets. Scanning tools. Documented policies</td><td class="mat-cell">Rotated credentials. Automated enforcement. Cost controls</td><td class="mat-cell">Dynamic JIT credentials. Proactive scanning. Full automation</td><td class="mat-score">2.0</td></tr><tr><th class="mat-pillar">Lifecycle Management</th><td class="mat-cell">No drift mgmt. No module tracking. No upgrades</td><td class="mat-cell mat-hit">Manual drift checks. Basic tracking. Ad hoc upgrades</td><td class="mat-cell">Documented processes. Deprecation policies</td><td class="mat-cell">Automated drift detect. Regular audits. Automated upgrades</td><td class="mat-cell">Proactive mgmt. Analytics-driven. Regular cadence</td><td class="mat-score">2.0</td></tr><tr><th class="mat-pillar">Operational Excellence</th><td class="mat-cell">Manual onboarding. No documentation. No self-service</td><td class="mat-cell mat-hit">Partial automation. Basic training. Limited docs</td><td class="mat-cell">Documented process. Comprehensive docs</td><td class="mat-cell">Self-service options. Regular feedback loops</td><td class="mat-cell">Fully automated. Inner-sourcing. Product ownership</td><td class="mat-score">2.0</td></tr></tbody></table></div>
+    <p class="footnote">Score each pillar based on evidence gathered during discovery workshop and stakeholder interviews.</p>
+  </div>
+</section>
+
+<section class="slide" data-name="Roadmap Detail">
+  <h2>Your Path to AI-Ready Infrastructure</h2>
+  <div class="body-area">
+    <p class="lede">Each phase delivers measurable outcomes and unlocks the next</p>
+    <div class="roadmap-grid"><div class="roadmap-phase pillar-automation"><h3>Foundation</h3><ul><li>AI module authoring (days → hours)</li><li>AI-authored module tests</li><li>PR-gated plan review + decorations</li><li>Codify variable sets in IaC</li></ul></div><div class="roadmap-phase pillar-security"><h3>Enable</h3><ul><li>Dynamic credentials (OIDC to Azure)</li><li>Policy-as-code + shift-left scanning</li><li>Policy-driven cost controls</li><li>Automated publishing + pre-PMR test gate</li></ul></div><div class="roadmap-phase pillar-lifecycle"><h3>Accelerate</h3><ul><li>AI Day 2: drift + provider upgrades</li><li>AI consumption, catalog, estate import</li></ul></div><div class="roadmap-phase pillar-operations"><h3>Scale</h3><ul><li>Org-wide self-service (SSO)</li><li>Stacks + Backstage envs</li><li>Cloud CoE + estate dashboards</li></ul></div></div>
+    <div class="outcome-row"><div class="outcome"><strong>Guardrails, dynamic credentials, and policy enforcement in place</strong><span>Foundation</span></div><div class="outcome"><strong>Golden modules and validated AI workflows live</strong><span>Enable</span></div><div class="outcome"><strong>AI consumer workflows driving self-service at scale</strong><span>Accelerate</span></div><div class="outcome"><strong>AI-driven Day 2 lifecycle with measurable ROI</strong><span>Scale</span></div></div>
+    <p class="footnote">Each phase unlocks the next: guardrails enable self-service, self-service frees capacity, capacity drives adoption.</p>
+  </div>
+</section>
+
+<section class="slide layer-band" data-name="Next Steps">
+  <h2>From Assessment to Action</h2>
+  <div class="body-area">
+    <p class="lede">Your roadmap becomes a transformation plan: quick wins first, then scale</p>
+    <div class="next-cols">
+      <div class="next-col layer-01"><h3>You Have</h3><ul>
+        <li>Maturity scorecard across 5 pillars</li>
+        <li>Prioritised gap inventory with risk ranking</li>
+        <li>Guardrail readiness assessment</li>
+        <li>Transformation roadmap (4 phases)</li>
+        <li>Assessment matrix with scoring</li>
+      </ul></div>
+      <div class="next-col layer-01"><h3>Phase 1 · Foundation</h3><ul>
+        <li>PR-gated plan review + decorations</li>
+        <li>AI module authoring (days → hours)</li>
+        <li>AI-authored module tests</li>
+        <li>Codify variable sets in IaC</li>
+      </ul></div>
+      <div class="next-col layer-01"><h3>Phase 2–4 · Scale</h3><ul>
+        <li>Dynamic credentials (HCP Terraform → Azure)</li>
+        <li>TF policy + shift-left scanning</li>
+        <li>AI consumption / composition via PMR</li>
+        <li>Developer catalog + Stacks/Backstage</li>
+        <li>Cloud CoE, estate visibility</li>
+      </ul></div>
+    </div>
+    <div class="callout callout-info">Your assessment stands alone. When you're ready, we help you execute the roadmap.</div>
+  </div>
+</section>
+
+    <div id="progress"></div>
+    <div id="counter">
+      ←
+      <span id="count">1 / 27</span>
+      →
+    </div>
+
+    <div id="help">
+      <div class="panel">
+        <h3>Navigation</h3>
+        <table>
+          <tr><td>→ space n</td><td>Next slide</td></tr>
+          <tr><td>← p</td><td>Previous slide</td></tr>
+          <tr><td>Home / End</td><td>First / last slide</td></tr>
+          <tr><td>?</td><td>Toggle this help</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var stage = document.getElementById('stage');
+  function fit() {
+    var s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    stage.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var progress = document.getElementById('progress');
+  var count = document.getElementById('count');
+  var help = document.getElementById('help');
+  var idx = -1;
+
+  function go(n) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    if (n === idx) return;
+    var old = slides[idx];
+    idx = n;
+    slides.forEach(function (sl, i) {
+      sl.classList.remove('leaving');
+      sl.classList.toggle('current', i === idx);
+    });
+    if (old && old !== slides[idx]) {
+      old.classList.add('leaving');
+      setTimeout(function () { old.classList.remove('leaving'); }, 300);
+    }
+    progress.style.width = (idx / (slides.length - 1) * 100) + '%';
+    count.textContent = (idx + 1) + ' / ' + slides.length;
+    document.body.classList.toggle('dark-active', slides[idx].classList.contains('dark'));
+    if (location.hash !== '#/' + (idx + 1)) location.hash = '#/' + (idx + 1);
+  }
+
+  function fromHash() {
+    var m = location.hash.match(/^#\/(\d+)/);
+    return m ? parseInt(m[1], 10) - 1 : 0;
+  }
+
+  document.getElementById('next').addEventListener('click', function () { go(idx + 1); });
+  document.getElementById('prev').addEventListener('click', function () { go(idx - 1); });
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    switch (e.key) {
+      case 'ArrowRight': case ' ': case 'n': case 'PageDown': e.preventDefault(); go(idx + 1); break;
+      case 'ArrowLeft': case 'p': case 'PageUp': e.preventDefault(); go(idx - 1); break;
+      case 'Home': e.preventDefault(); go(0); break;
+      case 'End': e.preventDefault(); go(slides.length - 1); break;
+      case '?': help.classList.toggle('open'); break;
+      case 'Escape': help.classList.remove('open'); break;
+    }
+  });
+  help.addEventListener('click', function () { help.classList.remove('open'); });
+  window.addEventListener('hashchange', function () { go(fromHash()); });
+  go(fromHash());
+})();
+</script>
+<script>
+/* Model your time savings — faithful port of the IBM AdvArch TFAI producer module-authoring calculator */
+(function () {
+  'use strict';
+  if (!document.getElementById('in-queue')) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var ids = ['in-queue', 'in-manual', 'in-run', 'in-design', 'in-pr', 'in-modules'];
+  var fmtDays = function (d) { return d % 5 === 0 ? (d / 5) + ' week' + (d === 5 ? '' : 's') : d + ' day' + (d === 1 ? '' : 's'); };
+  var fmtNum = function (n) { return n.toLocaleString('en-US', { maximumFractionDigits: 0 }); };
+  var fmtDur = function (h) {
+    return h >= 40 ? (h / 40).toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' wk' + (h === 40 ? '' : 's')
+      : h >= 8 ? (h / 8).toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' day' + (h === 8 ? '' : 's')
+      : fmtNum(h) + ' hr' + (h === 1 ? '' : 's');
+  };
+  function render() {
+    var queueWeeks = +$('in-queue').value, manualDays = +$('in-manual').value, runHours = +$('in-run').value,
+        designHours = +$('in-design').value, prHours = +$('in-pr').value, modules = +$('in-modules').value;
+    var buildHours = manualDays * 8, queueHours = queueWeeks * 40,
+        waitHours = queueHours + buildHours, agentHours = runHours + designHours + prHours;
+    var fmtHrs = function (h) { return h + ' hour' + (h === 1 ? '' : 's'); };
+    $('out-queue').textContent = queueWeeks + ' week' + (queueWeeks === 1 ? '' : 's');
+    $('out-manual').textContent = fmtDays(manualDays);
+    $('out-run').textContent = fmtHrs(runHours);
+    $('out-design').textContent = fmtHrs(designHours);
+    $('out-pr').textContent = fmtHrs(prHours);
+    $('out-modules').textContent = modules;
+    var avail = '(100% - 78px)';
+    var powFrac = function (h) { return Math.min(1, Math.pow(h / waitHours, 0.65)); };
+    var manualLen = powFrac(waitHours), agentLen = powFrac(agentHours);
+    $('bar-queue').style.width = 'calc(' + (manualLen * (queueHours / waitHours)) + ' * ' + avail + ')';
+    $('bar-manual').style.width = 'calc(' + (manualLen * (buildHours / waitHours)) + ' * ' + avail + ')';
+    $('bar-run').style.width = 'calc(' + (agentLen * (runHours / agentHours)) + ' * ' + avail + ')';
+    $('bar-design').style.width = 'calc(' + (agentLen * (designHours / agentHours)) + ' * ' + avail + ')';
+    $('bar-pr').style.width = 'calc(' + (agentLen * (prHours / agentHours)) + ' * ' + avail + ')';
+    $('bar-design').style.display = designHours ? '' : 'none';
+    $('bar-pr').style.display = prHours ? '' : 'none';
+    $('val-manual').textContent = fmtDur(waitHours);
+    $('val-agent').textContent = fmtDur(agentHours);
+    var savedPerYear = Math.max(0, (buildHours - agentHours) * modules);
+    $('res-wait').textContent = fmtDur(waitHours) + ' → ' + fmtDur(agentHours);
+    $('res-mult').textContent = waitHours > agentHours ? fmtNum(waitHours / agentHours) + '×' : ' - ';
+    $('res-hours').textContent = fmtNum(savedPerYear);
+    $('res-fte').textContent = (savedPerYear / 1760).toLocaleString('en-US', { maximumFractionDigits: 1 });
+  }
+  ids.forEach(function (id) { $(id).addEventListener('input', render); });
+  render();
+})();
+</script>
+</body>
+</html>
