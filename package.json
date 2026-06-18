@@ -26,6 +26,7 @@
     "seed-template": "node scripts/seed-template.mjs",
     "validate:ooxml": "node scripts/validate-ooxml.mjs",
     "validate:openxml": "bash scripts/validate-openxml.sh",
+    "repair-delta": "node scripts/repair-delta.mjs",
     "postinstall": "playwright install chromium || true"
   },
   "engines": {
