@@ -26,9 +26,9 @@ Pickles deck to **shippable, high-fidelity** output, measured by the Quality
 Rubric, and **keep going until diminishing returns across the entire rubric** —
 not just one slide. Optimize the rubric, never game it.
 
-**Done = all hard gates PASS, `pass_rate@1%` ≥ 92%, deck score ≥ 90/100, and the
+**Done = all hard gates PASS, `pass_rate@0.5%` ≥ 92%, deck score ≥ 95/100, and the
 last 3 accepted iterations added < 1.0 total points with only oracle-bound
-residuals remaining.**
+residuals remaining.** (Bar tightened 2026-06-19; see the rubric's D1 band table.)
 
 ## OPERATING LOOP
 
@@ -113,8 +113,8 @@ slide by regressing another is rejected.
 ## STOP CONDITION (diminishing returns)
 
 Stop when **either**:
-1. **Target met:** all gates PASS **and** `pass_rate@1%` ≥ 25/27 **and**
-   score ≥ 90/100; **or**
+1. **Target met:** all gates PASS **and** `pass_rate@0.5%` ≥ 25/27 **and**
+   score ≥ 95/100; **or**
 2. **Diminishing returns:** over the **last 3 accepted iterations**, total score
    gain **< 1.0 pt**, **no** hard gate still failing, and the remaining gap is
    dominated by **oracle-bound** slides.

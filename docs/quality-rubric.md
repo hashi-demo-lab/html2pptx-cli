@@ -95,12 +95,16 @@ Per slide, map `diffPixelRatio` from `report.json` to a 0–5 band:
 
 | Band | Slide diff ratio | Points |
 |------|------------------|:------:|
-| Excellent | ≤ 0.5% | 5 |
-| Pass | ≤ 1.0% | 4 |
-| Near | ≤ 2.0% | 3 |
-| Drift | ≤ 4.0% | 2 |
-| Poor | ≤ 8.0% | 1 |
-| Broken | > 8.0% | 0 |
+| Excellent | ≤ 0.25% | 5 |
+| Pass | ≤ 0.5% | 4 |
+| Near | ≤ 1.0% | 3 |
+| Drift | ≤ 2.0% | 2 |
+| Poor | ≤ 4.0% | 1 |
+| Broken | > 4.0% | 0 |
+
+> **Tightened bar (2026-06-19):** cutoffs halved from the original rubric and the
+> headline moved to `pass_rate@0.5%`, so a 2–4% diff no longer scores 2/5. Done
+> now requires `pass_rate@0.5%` ≥ 92% **and** deck score ≥ 95/100.
 
 ```
 D1 = ( Σ slide_band_points / (5 × slide_count) ) × 35

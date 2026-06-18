@@ -47,14 +47,17 @@ const slides = report.slides ?? [];
 const N = slides.length;
 
 // ---------- D1: visual fidelity ----------
+// Tightened bar (2026-06-19): cutoffs halved vs the original rubric so a 2-4%
+// diff no longer scores 2/5. Pass line is now 0.5%.
 function d1Band(ratio) {
-  if (ratio <= 0.005) return { pts: 5, label: 'Excellent' };
-  if (ratio <= 0.01) return { pts: 4, label: 'Pass' };
-  if (ratio <= 0.02) return { pts: 3, label: 'Near' };
-  if (ratio <= 0.04) return { pts: 2, label: 'Drift' };
-  if (ratio <= 0.08) return { pts: 1, label: 'Poor' };
+  if (ratio <= 0.0025) return { pts: 5, label: 'Excellent' };
+  if (ratio <= 0.005) return { pts: 4, label: 'Pass' };
+  if (ratio <= 0.01) return { pts: 3, label: 'Near' };
+  if (ratio <= 0.02) return { pts: 2, label: 'Drift' };
+  if (ratio <= 0.04) return { pts: 1, label: 'Poor' };
   return { pts: 0, label: 'Broken' };
 }
+const PASS_RATIO = 0.005; // pass_rate@0.5%
 const perSlide = slides.map((s) => {
   const ratio = s.diffPixelRatio ?? (s.diffPixels / s.totalPixels);
   const band = d1Band(ratio);
@@ -62,7 +65,7 @@ const perSlide = slides.map((s) => {
 });
 const d1BandSum = perSlide.reduce((a, s) => a + s.bandPts, 0);
 const D1 = N ? (d1BandSum / (5 * N)) * 35 : 0;
-const passAt1 = perSlide.filter((s) => s.ratio <= 0.01).length;
+const passAt1 = perSlide.filter((s) => s.ratio <= PASS_RATIO).length;
 const worst5 = [...perSlide].sort((a, b) => b.ratio - a.ratio).slice(0, 5);
 
 // ---------- D4: native-first ratio ----------
@@ -211,7 +214,7 @@ L.push(`  Gates:    G1 ${G1} · G2 ${G2} · G3 ${G3} · G4 ${G4}   → ${ship}`)
 const d4s = D4 == null ? 'D4 --/10' : `D4 ${round(D4)}/10`;
 L.push(`  Score:    D1 ${round(D1)}/35 · D2 ${D2}/25 · D3 ${D3}/20 · ${d4s} · D5 ${D5}/6 · D6 ${D6}/4 = ${round(score)}/100`);
 L.push(`  Auto:     D1+D4+D6 = ${round(autoScore)}/49   (fully-automated subtotal — drives the regression guard)`);
-L.push(`  pass_rate@1%: ${passAt1}/${N}`);
+L.push(`  pass_rate@0.5%: ${passAt1}/${N}`);
 L.push(`  Worst 5: ${worst5.map((s) => `${s.index} (${pct(s.ratio)})`).join(' · ')}`);
 if (D4 != null) L.push(`  D4 native-first: ${d4Native}/${d4Native + d4Raster} layers native (${pct(d4Native / (d4Native + d4Raster))})`);
 if (pptxBytes != null) L.push(`  D6 footprint: ${(pptxBytes / 1e6).toFixed(2)} MB${convertSeconds != null ? `, ${convertSeconds}s convert` : ''}`);

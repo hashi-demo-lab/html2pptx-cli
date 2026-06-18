@@ -9,3 +9,11 @@ Branch: feat/quality-loop-2026-06-18 · Rubric: docs/quality-rubric.md
 | 2a | (tried) clear stale `data-html2pptx-component-id` markers | byte-identical ratios — collision not manifesting on this fixture/order | 0.0 | REVERT (correct-but-latent; defer to 2nd-fixture hardening) |
 | 2 | Append generic layers (incl. slide-root background) before components so the opaque root rect no longer paints over them | slides 2/11/16 91/9/8%→2.6/2.7/5.2% (band 0→2/2/1); D1 10.63→11.93 | +1.30 | ACCEPT |
 | 3 | Clear stale `data-html2pptx-component-id` markers per discover (collision blanked component rasters; was masked by the z-order bug until iter 2) | pillar slides 8/9/10/12 ~9%→~2.5% (band 0→2); D1 11.93→14.26 | +2.33 | ACCEPT |
+
+## Bar tightened (2026-06-19, user directive "make it harder to pass")
+D1 cutoffs halved (Excellent ≤0.25 · Pass ≤0.5 · Near ≤1 · Drift ≤2 · Poor ≤4 · Broken >4%);
+headline → pass_rate@0.5%; Done → pass@0.5% ≥92% AND score ≥95. pixelmatch unchanged (0.1).
+Re-baselined under new bands: D1 14.26→7.26, score 45.84→38.84, pass@0.5% 0/27 (5 Broken, 17 Poor, 4 Drift, 1 Near).
+
+| # | Target | Metric before → after | Score Δ | Accept/Revert |
+|---|--------|----------------------|---------|---------------|
