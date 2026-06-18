@@ -25,6 +25,16 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
   const excludeUnderSelectors = options.excludeUnderSelectors ?? [];
 
   const raw = await page.evaluate(({ minPx, excludeSels }) => {
+    // Stale layer-source markers from previously-converted slides linger in the
+    // DOM (the deck keeps every slide mounted). Generated ids restart at 0 each
+    // decompose, so without clearing, a selector like
+    // [data-html2pptx-layer-source="html2pptx-layer-0"] resolves to an earlier
+    // slide's element in document order — and the raster capture then hides the
+    // wrong slide's layer, blanking dark full-bleed backgrounds to white.
+    document
+      .querySelectorAll('[data-html2pptx-layer-source]')
+      .forEach((el) => el.removeAttribute('data-html2pptx-layer-source'));
+
     const stage = document.getElementById('stage');
     if (!stage) throw new Error('#stage not found');
     const stageRect = stage.getBoundingClientRect();
