@@ -65,6 +65,9 @@ const perSlide = slides.map((s) => {
 });
 const d1BandSum = perSlide.reduce((a, s) => a + s.bandPts, 0);
 const D1 = N ? (d1BandSum / (5 * N)) * 35 : 0;
+// Continuous fine-grained gradient: total diff ratio across slides. Rewards
+// sub-band fidelity gains the coarse D1 bands miss (the accept tiebreaker).
+const sumRatio = perSlide.reduce((a, s) => a + s.ratio, 0);
 const passAt1 = perSlide.filter((s) => s.ratio <= PASS_RATIO).length;
 const worst5 = [...perSlide].sort((a, b) => b.ratio - a.ratio).slice(0, 5);
 
@@ -175,12 +178,24 @@ const gatesPass = G1 === 'PASS' && G2 === 'PASS' && G3 === 'PASS' && G4 === 'PAS
 
 // ---------- regression guard vs baseline ----------
 let regressions = null;
+let ratioDelta = null;
 if (opts.baseline && exists(opts.baseline)) {
   const base = readJson(opts.baseline);
   const baseBy = new Map((base.perSlide ?? []).map((s) => [s.index, s.bandPts]));
   regressions = perSlide
     .filter((s) => baseBy.has(s.index) && s.bandPts < baseBy.get(s.index))
     .map((s) => ({ index: s.index, name: s.name, was: baseBy.get(s.index), now: s.bandPts }));
+  const baseRatioBy = new Map((base.perSlide ?? []).map((s) => [s.index, s.ratio]));
+  const baseSum = (base.perSlide ?? []).reduce((a, s) => a + s.ratio, 0);
+  let improved = 0;
+  let worsened = 0;
+  for (const s of perSlide) {
+    const b = baseRatioBy.get(s.index);
+    if (b == null) continue;
+    if (s.ratio < b - 1e-5) improved += 1;
+    else if (s.ratio > b + 1e-5) worsened += 1;
+  }
+  ratioDelta = { baseSum: round(baseSum), curSum: round(sumRatio), delta: round4(sumRatio - baseSum), improved, worsened };
 }
 
 const out = {
@@ -190,7 +205,8 @@ const out = {
     D1: round(D1), D2, D3, D4: D4 == null ? null : round(D4), D5, D6,
     autoScore: round(autoScore), score: round(score),
   },
-  d1: { passAt1, N, bandSum: d1BandSum, worst5 },
+  d1: { passAt1, N, bandSum: d1BandSum, worst5, sumRatio: round4(sumRatio) },
+  ratioDelta,
   d4: D4 == null ? { note: 'layer-decisions.json missing' } : { native: d4Native, raster: d4Raster, ratio: round(d4Native / (d4Native + d4Raster)) },
   d6: { pptxBytes, sizePts, convertSeconds: convertSeconds ?? null, clockPts },
   perSlide,
@@ -199,6 +215,7 @@ const out = {
 };
 
 function round(x) { return Math.round(x * 100) / 100; }
+function round4(x) { return Math.round(x * 10000) / 10000; }
 
 if (opts.json) {
   console.log(JSON.stringify(out, null, 2));
@@ -215,6 +232,11 @@ const d4s = D4 == null ? 'D4 --/10' : `D4 ${round(D4)}/10`;
 L.push(`  Score:    D1 ${round(D1)}/35 · D2 ${D2}/25 · D3 ${D3}/20 · ${d4s} · D5 ${D5}/6 · D6 ${D6}/4 = ${round(score)}/100`);
 L.push(`  Auto:     D1+D4+D6 = ${round(autoScore)}/49   (fully-automated subtotal — drives the regression guard)`);
 L.push(`  pass_rate@0.5%: ${passAt1}/${N}`);
+L.push(`  Σ diff-ratio: ${pct(sumRatio)} (fine gradient — accept tiebreaker; lower is better)`);
+if (ratioDelta) {
+  const arrow = ratioDelta.delta < 0 ? '▼' : ratioDelta.delta > 0 ? '▲' : '=';
+  L.push(`  Σ vs baseline: ${pct(ratioDelta.baseSum)} → ${pct(ratioDelta.curSum)}  ${arrow}${pct(Math.abs(ratioDelta.delta))}  (${ratioDelta.improved} improved · ${ratioDelta.worsened} worsened)`);
+}
 L.push(`  Worst 5: ${worst5.map((s) => `${s.index} (${pct(s.ratio)})`).join(' · ')}`);
 if (D4 != null) L.push(`  D4 native-first: ${d4Native}/${d4Native + d4Raster} layers native (${pct(d4Native / (d4Native + d4Raster))})`);
 if (pptxBytes != null) L.push(`  D6 footprint: ${(pptxBytes / 1e6).toFixed(2)} MB${convertSeconds != null ? `, ${convertSeconds}s convert` : ''}`);
