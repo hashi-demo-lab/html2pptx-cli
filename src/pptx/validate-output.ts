@@ -238,15 +238,16 @@ async function scanForInvalidAttributes(filePath: string, entries: Set<string>):
  * Detect non-canonical namespace serialization: a content XML part declaring the
  * same namespace URI under two or more prefixes. This is the signature of the
  * generated-prefix explosion (xmlns:p0…xmlns:p119 on one slide) — valid XML that
- * the XSD validator and LibreOffice accept, but which makes PowerPoint prompt to
- * repair. Relationship parts (.rels) are excluded: their lib-generated form is
- * benign and tolerated by PowerPoint.
+ * the XSD validator (and the Microsoft OpenXmlValidator, which reads the package
+ * model) accept, but which makes PowerPoint prompt to repair. Also covers .rels
+ * parts: a prefixed `<p0:Relationships>` root declares the package namespace
+ * twice (default + p0) and is the same class of repair trigger.
  */
 async function verifyNamespaceHygiene(filePath: string, entries: Set<string>): Promise<ValidatePptxResult> {
   try {
     const xmlParts = [...entries]
       .map((line) => line.trim())
-      .filter((line) => line.endsWith('.xml') && line !== CONTENT_TYPES_PART);
+      .filter((line) => (line.endsWith('.xml') || line.endsWith('.rels')) && line !== CONTENT_TYPES_PART);
 
     const declRe = /xmlns(?::([A-Za-z0-9_]+))?=["']([^"']+)["']/g;
     for (const part of xmlParts) {

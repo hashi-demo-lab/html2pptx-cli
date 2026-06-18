@@ -14,3 +14,7 @@ diff-artifacts/
 convert-artifacts/
 .html2pptx-sanitized-*
 quality/last-accepted.json
+
+# dotnet validator build output
+tools/ooxml-validate/bin/
+tools/ooxml-validate/obj/

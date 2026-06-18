@@ -25,6 +25,7 @@
     "pre-commit": "pre-commit run --all-files",
     "seed-template": "node scripts/seed-template.mjs",
     "validate:ooxml": "node scripts/validate-ooxml.mjs",
+    "validate:openxml": "bash scripts/validate-openxml.sh",
     "postinstall": "playwright install chromium || true"
   },
   "engines": {
@@ -37,6 +38,7 @@
     "cockatiel": "^4.0.0",
     "commander": "^13.1.0",
     "css-tree": "^3.2.1",
+    "jszip": "^3.10.1",
     "openxmlsdkts": "^1.0.11",
     "pino": "^9.14.0",
     "pixelmatch": "^7.1.0",
