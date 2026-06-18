@@ -13,14 +13,69 @@ import { RelationshipAllocator } from '../pptx/relationships.js';
 import { addSlide, getFirstSlide } from '../pptx/slide.js';
 import { SpTreeBuilder } from '../pptx/sp-tree.js';
 import { openTemplate, writePackage } from '../pptx/template.js';
+import { validatePptxOutput } from '../pptx/validate-output.js';
 import { injectKnownContent } from '../text/content-inject.js';
 import { DeckContractError, validateDeckContract } from '../validate/deck-contract.js';
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { ConvertOptions } from '../cli/convert-command.js';
+import { isTransientSlideError } from '../cli/errors.js';
 import { isRendererAvailable } from '../render/pptx-to-png.js';
 
 export interface ConvertPipelineOptions extends ConvertOptions {
   onProgress?: (message: string) => void;
+}
+
+/** Backoff delays (ms) between slide conversion retries. */
+export const SLIDE_RETRY_BACKOFF_MS = [500, 1000] as const;
+
+/** Retries after the initial attempt before optionally recycling the browser session. */
+export const SLIDE_MAX_RETRIES = 2;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function withSlideRetry(
+  attemptFn: () => Promise<void>,
+  options: {
+    recycleBrowser?: () => Promise<void>;
+    onRetry?: (info: { attempt: number; delayMs: number; error: unknown }) => void;
+  } = {},
+): Promise<void> {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= SLIDE_MAX_RETRIES; attempt += 1) {
+    if (attempt > 0) {
+      const delayMs = SLIDE_RETRY_BACKOFF_MS[attempt - 1] ?? SLIDE_RETRY_BACKOFF_MS.at(-1)!;
+      options.onRetry?.({ attempt, delayMs, error: lastError });
+      await sleep(delayMs);
+    }
+
+    try {
+      await attemptFn();
+      return;
+    } catch (err) {
+      if (!isTransientSlideError(err)) {
+        throw err;
+      }
+      lastError = err;
+    }
+  }
+
+  if (options.recycleBrowser) {
+    await options.recycleBrowser();
+    try {
+      await attemptFn();
+      return;
+    } catch (err) {
+      if (!isTransientSlideError(err)) {
+        throw err;
+      }
+      lastError = err;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 async function resolveOutputPath(inputPath: string, output?: string): Promise<string> {
@@ -84,29 +139,42 @@ export async function runConvertPipeline(
   const session = new BrowserSession();
   const deckUrl = session.resolveDeckUrl(contract.htmlPath, contract.inputDir);
 
+  const convertOneSlide = async (slideNumber: number): Promise<void> => {
+    await navigateToSlide(session.page, deckUrl, slideNumber);
+    await prepareExportEnvironment(session.page);
+    await injectKnownContent(session.page);
+
+    const slidePart = await getSlidePartForIndex(pkg, presentation, relAlloc, slideNumber);
+    const builder = await SpTreeBuilder.create(pkg, slidePart, relAlloc);
+
+    await convertSlide(session.page, slidePart, builder, {
+      workDir: path.join(workDir, `slide-${slideNumber}`),
+      onLayerDecision: (d) => {
+        if (options.keep) {
+          log(`  layer ${d.layerId}: ${d.outcome}${d.reason ? ` (${d.reason})` : ''}`);
+        }
+      },
+    });
+
+    await builder.finalize();
+  };
+
   try {
     await session.launch();
     await session.setupFileSandbox(contract.inputDir);
 
-    for (let slideNumber = 1; slideNumber <= contract.slideCount; slideNumber++) {
+    for (let slideNumber = 1; slideNumber <= contract.slideCount; slideNumber += 1) {
       log(`Slide ${slideNumber}/${contract.slideCount}`);
-      await navigateToSlide(session.page, deckUrl, slideNumber);
-      await prepareExportEnvironment(session.page);
-      await injectKnownContent(session.page);
-
-      const slidePart = await getSlidePartForIndex(pkg, presentation, relAlloc, slideNumber);
-      const builder = await SpTreeBuilder.create(pkg, slidePart, relAlloc);
-
-      await convertSlide(session.page, slidePart, builder, {
-        workDir: path.join(workDir, `slide-${slideNumber}`),
-        onLayerDecision: (d) => {
-          if (options.keep) {
-            log(`  layer ${d.layerId}: ${d.outcome}${d.reason ? ` (${d.reason})` : ''}`);
-          }
+      await withSlideRetry(() => convertOneSlide(slideNumber), {
+        onRetry: ({ attempt, delayMs }) => {
+          log(`  slide ${slideNumber}: transient failure, retry ${attempt} in ${delayMs}ms`);
+        },
+        recycleBrowser: async () => {
+          log(`  slide ${slideNumber}: recycling browser session`);
+          await session.recycle();
+          await session.setupFileSandbox(contract.inputDir);
         },
       });
-
-      await builder.finalize();
     }
   } finally {
     await session.close();
@@ -114,11 +182,21 @@ export async function runConvertPipeline(
 
   try {
     await writePackage(pkg, outputPath);
-    console.log(`Wrote ${outputPath}`);
   } catch (err) {
     console.error(`convert: failed to write PPTX: ${(err as Error).message}`);
     return EXIT_CODES.CONVERSION;
   }
+
+  const validation = await validatePptxOutput(outputPath);
+  if (!validation.ok) {
+    console.error(`convert: output PPTX failed validation: ${validation.message}`);
+    if (!options.keep) {
+      await fs.rm(outputPath, { force: true }).catch(() => undefined);
+    }
+    return EXIT_CODES.CONVERSION;
+  }
+
+  console.log(`Wrote ${outputPath}`);
 
   if (!options.keep) {
     await fs.rm(workDir, { recursive: true, force: true }).catch((err) => {

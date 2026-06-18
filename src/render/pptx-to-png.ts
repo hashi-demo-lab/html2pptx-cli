@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../coords.js';
+import { defaultTemplatePath } from '../pptx/template.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -20,7 +22,13 @@ const SOFFICE_CANDIDATES = [
   '/usr/local/bin/soffice',
 ];
 
-const GS_CANDIDATES = ['gs', 'gswin64c', '/usr/bin/gs', '/usr/local/bin/gs'];
+const GS_CANDIDATES = [
+  'gs',
+  'gswin64c',
+  '/opt/homebrew/bin/gs',
+  '/usr/local/bin/gs',
+  '/usr/bin/gs',
+];
 
 const ALLOWED_OVERRIDE_PATHS = new Set([...SOFFICE_CANDIDATES, ...GS_CANDIDATES]);
 
@@ -103,7 +111,18 @@ async function resolveGs(): Promise<string | null> {
 export async function isRendererAvailable(): Promise<boolean> {
   const soffice = await resolveSoffice();
   const gs = await resolveGs();
-  return soffice !== null && gs !== null;
+  if (soffice === null || gs === null) return false;
+
+  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'html2pptx-render-check-'));
+  try {
+    const pdfPath = await convertPptxToPdf(soffice, defaultTemplatePath(), workDir);
+    await convertPdfToPngs(gs, pdfPath, workDir, 'renderer-check');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 async function assertRendererAvailable(): Promise<{ soffice: string; gs: string }> {
@@ -123,9 +142,11 @@ async function assertRendererAvailable(): Promise<{ soffice: string; gs: string 
 async function convertPptxToPdf(soffice: string, pptxPath: string, workDir: string): Promise<string> {
   const resolvedPptx = path.resolve(pptxPath);
   try {
-    await execFileAsync(soffice, ['--headless', '--convert-to', 'pdf', '--outdir', workDir, resolvedPptx], {
-      timeout: 120_000,
-    });
+    await execFileAsync(
+      soffice,
+      ['--headless', '--norestore', '--convert-to', 'pdf', '--outdir', workDir, resolvedPptx],
+      { timeout: 120_000 },
+    );
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     throw new Error(

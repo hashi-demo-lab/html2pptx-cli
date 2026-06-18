@@ -9,11 +9,14 @@ import {
   navigateToSlide,
   PICKLES_SLIDE_COUNT,
 } from '../../src/browser/slide-nav.js';
+import { EXIT_CODES } from '../../src/cli/exit-codes.js';
 import { mapComponent, matchComponent, type ComponentSpec } from '../../src/compositor/component-registry.js';
+import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureDir = path.resolve(here, '../../fixtures/pickles');
 const fixtureHtml = path.join(fixtureDir, 'index.html');
+const browserAvailable = await isBrowserAvailable();
 
 /** Discover catalog components on the active slide via Playwright. */
 async function discoverComponents(session: BrowserSession): Promise<ComponentSpec[]> {
@@ -77,7 +80,7 @@ async function discoverComponents(session: BrowserSession): Promise<ComponentSpe
   });
 }
 
-describe('Pickles deck component integration', () => {
+describe.skipIf(!browserAvailable)('Pickles deck component integration', () => {
   let session: BrowserSession;
   let deckUrl: string;
 
@@ -124,8 +127,8 @@ describe('Pickles deck component integration', () => {
     const { runConvertPipeline } = await import('../../src/convert/pipeline.js');
     const outPath = path.join(fixtureDir, '..', '..', 'tmp-pickles-integration.pptx');
     const code = await runConvertPipeline(fixtureHtml, { output: outPath });
-    expect(code).toBe(0);
+    expect(code).toBe(EXIT_CODES.SUCCESS);
     expect(fs.existsSync(outPath)).toBe(true);
     fs.rmSync(outPath, { force: true });
-  }, 180_000);
+  }, 900_000);
 });

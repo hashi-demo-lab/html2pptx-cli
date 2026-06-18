@@ -12,6 +12,7 @@ import {
 } from 'openxmlsdkts';
 import type { EmuBounds } from './shapes.js';
 import { nextMediaUri, relTargetFromSlide, type RelationshipAllocator } from './relationships.js';
+import { XML_ATTR_NAME } from './xml-attrs.js';
 
 /** Add a PNG image part and slide relationship; returns embed r:id. */
 export async function addImagePart(
@@ -46,7 +47,7 @@ export function buildPicture(
       new XElement(
         P.cNvPr,
         new XAttribute(NoNamespace.id, String(shapeId)),
-        new XAttribute(NoNamespace.name, options?.name ?? `Picture ${shapeId}`),
+        new XAttribute(XML_ATTR_NAME, options?.name ?? `Picture ${shapeId}`),
       ),
       new XElement(P.cNvPicPr, new XElement(A.picLocks, new XAttribute('noChangeAspect', '1'))),
       new XElement(P.nvPr),

@@ -12,6 +12,7 @@ import type { Layer, LayerBounds } from '../compositor/layer.js';
 /** KTD13 default per-layer diff profile. */
 export const DEFAULT_PER_LAYER_THRESHOLD = 0.1;
 export const DEFAULT_MAX_DIFF_PIXEL_RATIO = 0.12;
+export const DEFAULT_PER_LAYER_TIMEOUT_MS = 60_000;
 
 export interface PerLayerDiffOptions {
   /** pixelmatch per-pixel color tolerance (KTD10) */
@@ -102,9 +103,12 @@ export function cropPngToBounds(pngBuffer: Buffer, bounds: LayerBounds): Buffer 
   return PNG.sync.write(cropped);
 }
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<{ value?: T; timedOut: boolean }> {
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+): Promise<{ value?: T; timedOut: boolean }> {
   if (timeoutMs <= 0) {
-    return { value: await promise, timedOut: false };
+    return { timedOut: true };
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -120,6 +124,10 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<{
   }
 }
 
+function timedOutLayerResult(): PerLayerDiffResult {
+  return { pass: false, diffPixels: 0, totalPixels: 0, diffPixelRatio: 1, timedOut: true };
+}
+
 /**
  * Render a native fragment via throwaway slide + pptx-to-png and compare to browser crop (KTD5).
  */
@@ -130,28 +138,42 @@ export async function diffNativeFragment(
   workDir: string,
   options: PerLayerDiffOptions = {},
 ): Promise<PerLayerDiffResult> {
-  const timeoutMs = options.timeoutMs ?? 60_000;
+  const totalTimeoutMs = options.timeoutMs ?? DEFAULT_PER_LAYER_TIMEOUT_MS;
+  const deadline = Date.now() + totalTimeoutMs;
+  const remainingMs = () => Math.max(0, deadline - Date.now());
 
   if (!(await isRendererAvailable())) {
     return { pass: false, diffPixels: 0, totalPixels: 0, diffPixelRatio: 1 };
   }
 
-  const run = async (): Promise<PerLayerDiffResult> => {
+  try {
     await fs.mkdir(workDir, { recursive: true });
     const pptxPath = path.join(workDir, `layer-${layer.id}.pptx`);
-    await writeThrowawaySlide(fragment, pptxPath);
 
-    const pngPaths = await renderPptxToPngs(pptxPath, workDir);
+    const writeOutcome = await withTimeout(writeThrowawaySlide(fragment, pptxPath), remainingMs());
+    if (writeOutcome.timedOut) return timedOutLayerResult();
+
+    const renderOutcome = await withTimeout(renderPptxToPngs(pptxPath, workDir), remainingMs());
+    if (renderOutcome.timedOut) return timedOutLayerResult();
+    const pngPaths = renderOutcome.value!;
+
     const nativeFull = await fs.readFile(pngPaths[0]);
     const nativeCrop = cropPngToBounds(nativeFull, layer.bounds);
-    const browserCrop = await captureLayerReference(page, layer);
 
-    return compareLayerImages(browserCrop, nativeCrop, options);
-  };
+    const captureOutcome = await withTimeout(captureLayerReference(page, layer), remainingMs());
+    if (captureOutcome.timedOut) return timedOutLayerResult();
+    const browserCrop = captureOutcome.value!;
 
-  const outcome = await withTimeout(run(), timeoutMs);
-  if (outcome.timedOut) {
-    return { pass: false, diffPixels: 0, totalPixels: 0, diffPixelRatio: 1, timedOut: true };
+    const compareOutcome = await withTimeout(
+      Promise.resolve(compareLayerImages(browserCrop, nativeCrop, options)),
+      remainingMs(),
+    );
+    if (compareOutcome.timedOut) return timedOutLayerResult();
+    return compareOutcome.value!;
+  } catch (err) {
+    console.warn(
+      `Per-layer diff render failed for layer ${layer.id} (${layer.path}): ${(err as Error).message}`,
+    );
+    return { pass: false, diffPixels: 0, totalPixels: 0, diffPixelRatio: 1 };
   }
-  return outcome.value!;
 }

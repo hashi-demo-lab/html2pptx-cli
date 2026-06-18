@@ -1,5 +1,5 @@
 import type { Page } from 'playwright';
-import { COMPONENT_REGISTRY, type ComponentSpec } from './component-registry.js';
+import { matchComponent, type ComponentSpec } from './component-registry.js';
 
 /** CSS selectors for catalog component roots on the active slide. */
 export const COMPONENT_ROOT_SELECTORS = [
@@ -78,14 +78,7 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
 export function selectorsForSpecs(specs: ComponentSpec[]): string[] {
   const selectors = new Set<string>();
   for (const spec of specs) {
-    if (COMPONENT_REGISTRY.some((entry) => {
-      if (entry.tagName && entry.tagName !== spec.tagName.toUpperCase()) return false;
-      const pattern = entry.classPattern;
-      if (pattern instanceof RegExp) {
-        return spec.classes.some((c) => pattern.test(c));
-      }
-      return spec.classes.includes(pattern);
-    })) {
+    if (matchComponent(spec)) {
       selectors.add(spec.rootSelector);
     }
   }

@@ -4,8 +4,10 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runConvertCommand } from '../../src/cli/convert-command.js';
 import { EXIT_CODES } from '../../src/cli/exit-codes.js';
+import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const tmpDirs: string[] = [];
+const browserAvailable = await isBrowserAvailable();
 
 afterEach(async () => {
   for (const dir of tmpDirs.splice(0)) {
@@ -26,7 +28,7 @@ describe('convert command', () => {
     expect(code).toBe(EXIT_CODES.CONTRACT);
   });
 
-  it('converts a minimal valid deck', async () => {
+  it.skipIf(!browserAvailable)('converts a minimal valid deck', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'convert-cli-'));
     tmpDirs.push(dir);
     const html = path.join(dir, 'mini.html');

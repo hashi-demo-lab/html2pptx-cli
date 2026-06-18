@@ -5,6 +5,7 @@ import os from 'node:os';
 import { BrowserSession } from '../../src/browser/context.js';
 import { measureSlideText } from '../../src/text/measure.js';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../../src/coords.js';
+import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const MINIMAL_DECK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -24,8 +25,9 @@ const MINIMAL_DECK_HTML = `<!DOCTYPE html>
 </div>
 </body>
 </html>`;
+const browserAvailable = await isBrowserAvailable();
 
-describe('text measure', () => {
+describe.skipIf(!browserAvailable)('text measure', () => {
   let session: BrowserSession;
   let deckUrl: string;
   let tmpDir: string;

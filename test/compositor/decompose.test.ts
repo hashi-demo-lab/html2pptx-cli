@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { BrowserSession } from '../../src/browser/context.js';
 import { decomposeLayers } from '../../src/compositor/decompose.js';
+import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const DECOMPOSE_DECK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -45,8 +46,9 @@ const DECOMPOSE_DECK_HTML = `<!DOCTYPE html>
 </div>
 </body>
 </html>`;
+const browserAvailable = await isBrowserAvailable();
 
-describe('decomposeLayers', () => {
+describe.skipIf(!browserAvailable)('decomposeLayers', () => {
   let session: BrowserSession;
   let tmpDir: string;
 
@@ -130,7 +132,7 @@ const PSEUDO_DECK_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-describe('decomposeLayers pseudo elements', () => {
+describe.skipIf(!browserAvailable)('decomposeLayers pseudo elements', () => {
   let session: BrowserSession;
   let tmpDir: string;
 

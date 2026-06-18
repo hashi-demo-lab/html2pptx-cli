@@ -1,22 +1,34 @@
-import { XElement } from 'openxmlsdkts';
-import { RelationshipAllocator } from './relationships.js';
-import { getFirstSlide, getSpTree } from './slide.js';
-import { SpTreeBuilder } from './sp-tree.js';
+import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
+import { getFirstSlide, putSpTree } from './slide.js';
 import { openTemplate, writePackage } from './template.js';
+import { XML_ATTR_NAME } from './xml-attrs.js';
 
-const STRUCTURE_LOCAL_NAMES = new Set(['nvGrpSpPr', 'grpSpPr']);
-
-/** Remove visual children from spTree, keeping required group scaffolding. */
-function clearVisualLayers(spTree: XElement): void {
-  for (const child of spTree.elements()) {
-    if (!STRUCTURE_LOCAL_NAMES.has(child.name.localName)) {
-      child.remove();
-    }
-  }
+/** Minimal valid p:spTree scaffold (group id=1 + empty grpSpPr xfrm). */
+function blankSpTree(): XElement {
+  return new XElement(
+    P.spTree,
+    new XElement(
+      P.nvGrpSpPr,
+      new XElement(P.cNvPr, new XAttribute(NoNamespace.id, '1'), new XAttribute(XML_ATTR_NAME, '')),
+      new XElement(P.cNvGrpSpPr),
+      new XElement(P.nvPr),
+    ),
+    new XElement(
+      P.grpSpPr,
+      new XElement(
+        A.xfrm,
+        new XElement(A.off, new XAttribute('x', '0'), new XAttribute('y', '0')),
+        new XElement(A.ext, new XAttribute('cx', '0'), new XAttribute('cy', '0')),
+        new XElement(A.chOff, new XAttribute('x', '0'), new XAttribute('y', '0')),
+        new XElement(A.chExt, new XAttribute('cx', '0'), new XAttribute('cy', '0')),
+      ),
+    ),
+  );
 }
 
 /**
  * Assemble a single native layer fragment into a one-slide PPTX for per-layer diff rendering.
+ * Uses a fresh spTree so template placeholders and relationship state cannot leak into output.
  */
 export async function writeThrowawaySlide(fragment: XElement, outputPath: string): Promise<void> {
   const pkg = await openTemplate();
@@ -26,13 +38,9 @@ export async function writeThrowawaySlide(fragment: XElement, outputPath: string
   }
 
   const slide = await getFirstSlide(pres);
-  const relAlloc = await RelationshipAllocator.fromPackage(pkg);
-  const spTree = await getSpTree(slide);
-  clearVisualLayers(spTree);
-
-  const builder = new SpTreeBuilder(pkg, slide, relAlloc, spTree);
-  builder.appendShape(fragment);
-  await builder.finalize();
+  const spTree = blankSpTree();
+  spTree.add(fragment);
+  await putSpTree(slide, spTree);
 
   await writePackage(pkg, outputPath);
 }

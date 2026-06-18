@@ -20,17 +20,19 @@ import {
   PICKLES_SLIDE_COUNT,
 } from '../../src/browser/slide-nav.js';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../../src/coords.js';
+import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureDir = path.resolve(here, '../../fixtures/pickles');
 const fixtureHtml = path.join(fixtureDir, 'index.html');
+const browserAvailable = await isBrowserAvailable();
 
 function pngDimensions(buffer: Buffer): { width: number; height: number } {
   const png = PNG.sync.read(buffer);
   return { width: png.width, height: png.height };
 }
 
-describe('browser export prep (Pickles fixture)', () => {
+describe.skipIf(!browserAvailable)('browser export prep (Pickles fixture)', () => {
   let session: BrowserSession;
   let deckUrl: string;
 

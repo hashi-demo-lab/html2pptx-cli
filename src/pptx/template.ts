@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PmlPackage } from 'openxmlsdkts';
+import { finalizeContentTypes } from './relationships.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -29,6 +30,7 @@ export async function openTemplate(templatePath?: string): Promise<PmlPackage> {
 
 /** Write a PmlPackage to disk as a .pptx file. */
 export async function writePackage(pkg: PmlPackage, outputPath: string): Promise<void> {
+  finalizeContentTypes(pkg);
   const blob = await pkg.saveToBlobAsync();
   const buffer = Buffer.from(await blob.arrayBuffer());
   await fs.writeFile(outputPath, buffer);

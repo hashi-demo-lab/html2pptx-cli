@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, beforeAll } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +9,11 @@ import { boundsFromPx, SpTreeBuilder } from '../../src/pptx/sp-tree.js';
 import { buildSolidRoundRect } from '../../src/pptx/shapes.js';
 import { openTemplate, writePackage } from '../../src/pptx/template.js';
 import { isRendererAvailable, renderPptxToPngs } from '../../src/render/pptx-to-png.js';
+
+const rendererAvailable = await isRendererAvailable();
+const RENDERER_SKIP_REASON =
+  'Skipping PPTX render integration: LibreOffice (soffice) and Ghostscript (gs) required. ' +
+  'macOS: brew install --cask libreoffice && brew install ghostscript';
 
 async function makeOneSlidePptx(dir: string): Promise<string> {
   const pkg = await openTemplate();
@@ -30,11 +35,6 @@ async function makeOneSlidePptx(dir: string): Promise<string> {
 
 describe('pptx-to-png renderer', () => {
   let tmpDir: string;
-  let rendererAvailable = false;
-
-  beforeAll(async () => {
-    rendererAvailable = await isRendererAvailable();
-  });
 
   beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'html2pptx-render-'));
@@ -72,7 +72,8 @@ describe('pptx-to-png renderer', () => {
     }
   });
 
-  it.skipIf(!rendererAvailable)('renders a 1-slide PPTX to PNG at ~1280×720', async () => {
+  it('renders a 1-slide PPTX to PNG at ~1280×720', async ({ skip }) => {
+    if (!rendererAvailable) skip(RENDERER_SKIP_REASON);
     const pptxPath = await makeOneSlidePptx(tmpDir);
     const pngPaths = await renderPptxToPngs(pptxPath, tmpDir);
 

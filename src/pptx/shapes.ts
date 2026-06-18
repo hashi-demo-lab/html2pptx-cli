@@ -1,5 +1,6 @@
 import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
 import { cssAngleToLinAng } from '../coords.js';
+import { XML_ATTR_NAME } from './xml-attrs.js';
 
 export interface EmuBounds {
   x: number;
@@ -36,7 +37,7 @@ function xfrm(bounds: EmuBounds): XElement {
 function roundRectGeom(cornerAdj?: number): XElement {
   const geom = new XElement(A.prstGeom, new XAttribute(NoNamespace.prst, 'roundRect'), new XElement(A.avLst));
   if (cornerAdj !== undefined) {
-    geom.element(A.avLst)!.add(new XElement(A.gd, new XAttribute(NoNamespace.name, 'adj'), new XAttribute('fmla', `val ${cornerAdj}`)));
+    geom.element(A.avLst)!.add(new XElement(A.gd, new XAttribute(XML_ATTR_NAME, 'adj'), new XAttribute('fmla', `val ${cornerAdj}`)));
   }
   return geom;
 }
@@ -55,7 +56,7 @@ export function buildSolidRoundRect(
       new XElement(
         P.cNvPr,
         new XAttribute(NoNamespace.id, String(shapeId)),
-        new XAttribute(NoNamespace.name, options?.name ?? `Shape ${shapeId}`),
+        new XAttribute(XML_ATTR_NAME, options?.name ?? `Shape ${shapeId}`),
       ),
       new XElement(P.cNvSpPr),
       new XElement(P.nvPr),
@@ -95,7 +96,7 @@ export function buildLinearGradientRoundRect(
       new XElement(
         P.cNvPr,
         new XAttribute(NoNamespace.id, String(shapeId)),
-        new XAttribute(NoNamespace.name, options?.name ?? `Shape ${shapeId}`),
+        new XAttribute(XML_ATTR_NAME, options?.name ?? `Shape ${shapeId}`),
       ),
       new XElement(P.cNvSpPr),
       new XElement(P.nvPr),

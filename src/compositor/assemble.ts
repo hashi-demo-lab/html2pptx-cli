@@ -4,9 +4,10 @@ import path from 'node:path';
 import type { Page } from 'playwright';
 import type { PmlPart } from 'openxmlsdkts';
 import type { XElement } from 'openxmlsdkts';
+import { P } from 'openxmlsdkts';
 import { applyTextExclusion } from '../browser/text-exclusion.js';
 import { discoverComponents, selectorsForSpecs } from './component-discovery.js';
-import { mapComponent, matchComponent, type ComponentSpec } from './component-registry.js';
+import { mapComponent, matchComponent, type ComponentSpec, type MapperResult } from './component-registry.js';
 import { decomposeLayers } from './decompose.js';
 import type { Layer, LayerTypeHint } from './layer.js';
 import { tryLinearGradientMapper } from './native-mappers/linear-gradient.js';
@@ -49,6 +50,23 @@ function tryBuildNativeFragment(layer: Layer, shapeId: number): XElement | null 
   }
 
   return shape;
+}
+
+function reserveMapperIds(builder: SpTreeBuilder, shapeIdStart: number, result: MapperResult): void {
+  let maxUsed = shapeIdStart - 1;
+  for (const shape of result.shapes) {
+    for (const el of shape.descendants()) {
+      if (el.name !== P.cNvPr) continue;
+      const raw = el.attribute('id')?.value;
+      if (raw) maxUsed = Math.max(maxUsed, parseInt(raw, 10));
+    }
+  }
+
+  const targetNext = Math.max(result.nextShapeId, maxUsed + 1);
+  const idsUsed = targetNext - shapeIdStart;
+  for (let i = 1; i < idsUsed; i += 1) {
+    builder.getIdAllocator().allocate();
+  }
 }
 
 function runsWithinBounds(runs: TextRun[], bounds: ComponentSpec['bounds']): TextRun[] {
@@ -121,10 +139,7 @@ async function processComponent(
 
   const shapeIdStart = builder.getIdAllocator().allocate();
   const result = mapComponent(enrichComponentSpec(spec, measureResult), shapeIdStart);
-  const idsUsed = result.nextShapeId - shapeIdStart;
-  for (let i = 1; i < idsUsed; i += 1) {
-    builder.getIdAllocator().allocate();
-  }
+  reserveMapperIds(builder, shapeIdStart, result);
 
   const syntheticLayer = specToLayer(spec, layerId);
   let useNative = result.shapes.length > 0 && !result.preferRasterFallback;

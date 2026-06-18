@@ -5,6 +5,7 @@ import os from 'node:os';
 import { BrowserSession } from '../../src/browser/context.js';
 import { applyTextExclusion, isTextExcluded } from '../../src/browser/text-exclusion.js';
 import { measureSlideText } from '../../src/text/measure.js';
+import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const EXCLUSION_DECK_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -28,8 +29,9 @@ const EXCLUSION_DECK_HTML = `<!DOCTYPE html>
 </div>
 </body>
 </html>`;
+const browserAvailable = await isBrowserAvailable();
 
-describe('text exclusion before raster', () => {
+describe.skipIf(!browserAvailable)('text exclusion before raster', () => {
   let session: BrowserSession;
   let tmpDir: string;
 

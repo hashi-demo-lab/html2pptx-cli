@@ -73,6 +73,12 @@ export class BrowserSession {
     });
   }
 
+  /** Close and relaunch Chromium (reuse after repeated transient slide failures). */
+  async recycle(): Promise<void> {
+    await this.close();
+    await this.launch();
+  }
+
   async close(): Promise<void> {
     await this._page?.close().catch((err) => {
       console.debug(`BrowserSession: page close failed: ${(err as Error).message}`);

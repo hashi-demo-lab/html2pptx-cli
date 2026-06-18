@@ -8,3 +8,16 @@ export function isBrowserError(err: unknown): boolean {
     || name === 'TimeoutError'
   );
 }
+
+/** Playwright timeout / navigation failures that may succeed on retry. */
+export function isTransientSlideError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  const name = err instanceof Error ? err.name : '';
+  return (
+    name === 'TimeoutError'
+    || /timeout.*exceeded/i.test(message)
+    || /navigation (failed|timeout|interrupted)/i.test(message)
+    || /net::ERR_/i.test(message)
+    || /target (page|context|closed)/i.test(message)
+  );
+}

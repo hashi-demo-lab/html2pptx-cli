@@ -13,13 +13,14 @@ import {
   XElement,
 } from 'openxmlsdkts';
 import { relTargetFromSlide, resolveRelationshipTarget, type RelationshipAllocator } from './relationships.js';
+import { XML_ATTR_NAME } from './xml-attrs.js';
 
 function blankSlideDocument(slideName: string): XDocument {
   const spTree = new XElement(
     P.spTree,
     new XElement(
       P.nvGrpSpPr,
-      new XElement(P.cNvPr, new XAttribute(NoNamespace.id, '1'), new XAttribute(NoNamespace.name, '')),
+      new XElement(P.cNvPr, new XAttribute(NoNamespace.id, '1'), new XAttribute(XML_ATTR_NAME, '')),
       new XElement(P.cNvGrpSpPr),
       new XElement(P.nvPr),
     ),
@@ -39,7 +40,7 @@ function blankSlideDocument(slideName: string): XDocument {
     new XDeclaration('1.0', 'utf-8', 'yes'),
     new XElement(
       P.sld,
-      new XElement(P.cSld, new XAttribute(NoNamespace.name, slideName), spTree),
+      new XElement(P.cSld, new XAttribute(XML_ATTR_NAME, slideName), spTree),
       new XElement(P.clrMapOvr, new XElement(A.masterClrMapping)),
     ),
   );

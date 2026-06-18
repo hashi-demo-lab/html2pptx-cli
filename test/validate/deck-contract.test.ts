@@ -63,6 +63,43 @@ describe('deck contract', () => {
     await expect(validateDeckContract(file)).rejects.toThrow(/must be relative/);
   });
 
+  it('rejects url() in inline style pointing outside inputDir', async () => {
+    const file = await writeFixture(
+      'css-url-escape.html',
+      `<html><body><div id="stage" style="width:1280px;height:720px;background-image:url('../outside.png')">
+        <section class="slide"></section>
+      </div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/escapes deck directory/);
+  });
+
+  it('rejects url() in style block pointing outside inputDir', async () => {
+    const file = await writeFixture(
+      'css-style-escape.html',
+      `<html><head><style>
+        @font-face { src: url('../outside.woff2'); }
+      </style></head>
+      <body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/escapes deck directory/);
+  });
+
+  it('accepts relative font url() in style block', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'deck-contract-'));
+    tmpDirs.push(dir);
+    await fs.writeFile(path.join(dir, 'font.woff2'), 'font-data');
+    const file = path.join(dir, 'font-deck.html');
+    await fs.writeFile(
+      file,
+      `<html><head><style>
+        @font-face { font-family: 'Test'; src: url('./font.woff2') format('woff2'); }
+      </style></head>
+      <body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div></body></html>`,
+    );
+    const result = await validateDeckContract(file);
+    expect(result.slideCount).toBe(1);
+  });
+
   it('rejects symlinked assets pointing outside inputDir', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'deck-contract-'));
     tmpDirs.push(dir);

@@ -69,38 +69,82 @@ export async function validateDeckContract(htmlPath: string): Promise<DeckContra
   };
 }
 
+function isExternalAssetRef(ref: string): boolean {
+  const trimmed = ref.trim();
+  return trimmed.startsWith('http') || trimmed.startsWith('data:') || trimmed.startsWith('#');
+}
+
+/** Extract local asset paths from CSS url(...) and @import rules. */
+function extractCssAssetRefs(css: string): string[] {
+  const refs: string[] = [];
+
+  const urlRe = /url\s*\(\s*(?:'([^']*)'|"([^"]*)"|([^'")]+))\s*\)/gi;
+  for (const match of css.matchAll(urlRe)) {
+    const val = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+    if (val && !isExternalAssetRef(val)) {
+      refs.push(val);
+    }
+  }
+
+  const importRe =
+    /@import\s+(?:url\s*\(\s*(?:'([^']*)'|"([^"]*)"|([^'")]+))\s*\)|['"]([^'"]+)['"])/gi;
+  for (const match of css.matchAll(importRe)) {
+    const val = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim();
+    if (val && !isExternalAssetRef(val)) {
+      refs.push(val);
+    }
+  }
+
+  return refs;
+}
+
+async function validateSingleAssetRef(ref: string, inputRoot: string): Promise<void> {
+  if (path.isAbsolute(ref)) {
+    throw new DeckContractError(`Deck contract violation: asset reference must be relative: "${ref}"`);
+  }
+  const normalized = path.normalize(ref);
+  if (normalized.startsWith('..') || normalized.includes(`${path.sep}..`)) {
+    throw new DeckContractError(`Deck contract violation: asset reference escapes deck directory: "${ref}"`);
+  }
+
+  const assetPath = path.resolve(inputRoot, ref);
+  let canonicalAsset: string;
+  try {
+    canonicalAsset = await fs.realpath(assetPath);
+  } catch {
+    throw new DeckContractError(`Deck contract violation: broken asset reference "${ref}"`);
+  }
+
+  const relative = path.relative(inputRoot, canonicalAsset);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new DeckContractError(`Deck contract violation: asset reference escapes deck directory: "${ref}"`);
+  }
+}
+
 async function validateAssetRefs($: cheerio.CheerioAPI, inputDir: string): Promise<void> {
   const refs: string[] = [];
   $('link[href], script[src], img[src]').each((_, el) => {
     const attr = el.tagName === 'link' ? 'href' : 'src';
     const val = $(el).attr(attr);
-    if (val && !val.startsWith('http') && !val.startsWith('data:') && !val.startsWith('#')) {
+    if (val && !isExternalAssetRef(val)) {
       refs.push(val);
     }
+  });
+
+  $('[style]').each((_, el) => {
+    const style = $(el).attr('style');
+    if (style) {
+      refs.push(...extractCssAssetRefs(style));
+    }
+  });
+
+  $('style').each((_, el) => {
+    refs.push(...extractCssAssetRefs($(el).text()));
   });
 
   const inputRoot = await fs.realpath(path.resolve(inputDir));
 
   for (const ref of refs) {
-    if (path.isAbsolute(ref)) {
-      throw new DeckContractError(`Deck contract violation: asset reference must be relative: "${ref}"`);
-    }
-    const normalized = path.normalize(ref);
-    if (normalized.startsWith('..') || normalized.includes(`${path.sep}..`)) {
-      throw new DeckContractError(`Deck contract violation: asset reference escapes deck directory: "${ref}"`);
-    }
-
-    const assetPath = path.resolve(inputRoot, ref);
-    let canonicalAsset: string;
-    try {
-      canonicalAsset = await fs.realpath(assetPath);
-    } catch {
-      throw new DeckContractError(`Deck contract violation: broken asset reference "${ref}"`);
-    }
-
-    const relative = path.relative(inputRoot, canonicalAsset);
-    if (relative.startsWith('..') || path.isAbsolute(relative)) {
-      throw new DeckContractError(`Deck contract violation: asset reference escapes deck directory: "${ref}"`);
-    }
+    await validateSingleAssetRef(ref, inputRoot);
   }
 }

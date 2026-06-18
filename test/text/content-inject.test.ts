@@ -11,12 +11,14 @@ import {
   injectKnownContent,
 } from '../../src/text/content-inject.js';
 import { measureSlideText } from '../../src/text/measure.js';
+import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureDir = path.resolve(here, '../../fixtures/pickles');
 const fixtureHtml = path.join(fixtureDir, 'index.html');
+const browserAvailable = await isBrowserAvailable();
 
-describe('content inject (hero pillars)', () => {
+describe.skipIf(!browserAvailable)('content inject (hero pillars)', () => {
   let session: BrowserSession;
   let deckUrl: string;
 

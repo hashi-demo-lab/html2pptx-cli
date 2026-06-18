@@ -1,4 +1,5 @@
 import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
+import { XML_ATTR_NAME } from '../../pptx/xml-attrs.js';
 import { boundsFromPx } from '../../pptx/sp-tree.js';
 import type { EmuBounds } from '../../pptx/shapes.js';
 import type { TextRun } from '../../text/measure.js';
@@ -117,7 +118,7 @@ export function buildTableGraphicFrame(
       new XElement(
         P.cNvPr,
         new XAttribute(NoNamespace.id, String(shapeId)),
-        new XAttribute(NoNamespace.name, options?.name ?? `Table ${shapeId}`),
+        new XAttribute(XML_ATTR_NAME, options?.name ?? `Table ${shapeId}`),
       ),
       new XElement(P.cNvGraphicFramePr, new XAttribute('noGrp', '1')),
       new XElement(P.nvPr),

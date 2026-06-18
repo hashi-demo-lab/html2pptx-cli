@@ -2,6 +2,7 @@ import { A, NoNamespace, P, PmlPackage, PmlPart, XAttribute, XElement } from 'op
 import { pxToFontSz, pxToEmu } from '../coords.js';
 import { ShapeIdAllocator } from './ids.js';
 import { addImagePart, buildPicture } from './pictures.js';
+import { XML_ATTR_NAME } from './xml-attrs.js';
 import { RelationshipAllocator } from './relationships.js';
 import { getSpTree, putSpTree } from './slide.js';
 import type { EmuBounds, RgbColor } from './shapes.js';
@@ -68,7 +69,7 @@ export class SpTreeBuilder {
         new XElement(
           P.cNvPr,
           new XAttribute(NoNamespace.id, String(shapeId)),
-          new XAttribute(NoNamespace.name, name ?? `Group ${shapeId}`),
+          new XAttribute(XML_ATTR_NAME, name ?? `Group ${shapeId}`),
         ),
         new XElement(P.cNvGrpSpPr),
         new XElement(P.nvPr),
@@ -133,7 +134,7 @@ function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOption
       new XElement(
         P.cNvPr,
         new XAttribute(NoNamespace.id, String(shapeId)),
-        new XAttribute(NoNamespace.name, options.name ?? `TextBox ${shapeId}`),
+        new XAttribute(XML_ATTR_NAME, options.name ?? `TextBox ${shapeId}`),
       ),
       new XElement(P.cNvSpPr, new XAttribute(NoNamespace.txBox, '1')),
       new XElement(P.nvPr),

@@ -12,6 +12,43 @@ import {
 
 const RID_RE = /^rId(\d+)$/;
 
+/** openxmlsdkts serializes pkg.ctXDoc on save, not the [Content_Types].xml part copy. */
+type PackageWithContentTypes = PmlPackage & { ctXDoc: XDocument };
+
+function contentTypesRoot(pkg: PmlPackage): XElement | undefined {
+  return (pkg as PackageWithContentTypes).ctXDoc.root ?? undefined;
+}
+
+/** Sync ctXDoc back to the [Content_Types].xml part (openxmlsdkts keeps both copies). */
+export function syncContentTypesPart(pkg: PmlPackage): void {
+  const ctDoc = (pkg as PackageWithContentTypes).ctXDoc;
+  const ctPart = pkg.getPartByUri('[Content_Types].xml');
+  ctPart?.putXDocument(ctDoc);
+}
+
+/** Ensure required Default extension mappings exist before save. */
+export function finalizeContentTypes(pkg: PmlPackage): void {
+  const root = contentTypesRoot(pkg);
+  if (!root) return;
+
+  const required: ReadonlyArray<[string, string]> = [
+    ['rels', ContentType.relationships],
+    ['xml', 'application/xml'],
+    ['png', ContentType.png],
+    ['jpeg', ContentType.jpeg],
+  ];
+
+  for (const [extension, contentType] of required) {
+    const existing = root.elements(CT.Default).find((el) => el.attribute('Extension')?.value === extension);
+    if (existing) continue;
+    root.add(
+      new XElement(CT.Default, new XAttribute('Extension', extension), new XAttribute('ContentType', contentType)),
+    );
+  }
+
+  syncContentTypesPart(pkg);
+}
+
 /** Monotonic r:id allocator across all package and part relationships. */
 export class RelationshipAllocator {
   private nextNum = 1;
@@ -59,13 +96,10 @@ export async function ensureContentTypeOverride(
   partUri: string,
   contentType: string,
 ): Promise<void> {
-  const ctPart = pkg.getPartByUri('[Content_Types].xml');
-  if (!ctPart) {
+  const root = contentTypesRoot(pkg);
+  if (!root) {
     throw new Error('Package missing [Content_Types].xml');
   }
-  const ctDoc = await ctPart.getXDocument();
-  const root = ctDoc.root;
-  if (!root) return;
 
   const existing = root.elements(CT.Override).find((el: XElement) => el.attribute('PartName')?.value === partUri);
   if (existing) return;
@@ -73,7 +107,7 @@ export async function ensureContentTypeOverride(
   root.add(
     new XElement(CT.Override, new XAttribute('PartName', partUri), new XAttribute('ContentType', contentType)),
   );
-  ctPart.putXDocument(ctDoc);
+  syncContentTypesPart(pkg);
 }
 
 /** Ensure a Default extension mapping exists (e.g. png, jpeg). */
@@ -82,13 +116,10 @@ export async function ensureContentTypeDefault(
   extension: string,
   contentType: string,
 ): Promise<void> {
-  const ctPart = pkg.getPartByUri('[Content_Types].xml');
-  if (!ctPart) {
+  const root = contentTypesRoot(pkg);
+  if (!root) {
     throw new Error('Package missing [Content_Types].xml');
   }
-  const ctDoc = await ctPart.getXDocument();
-  const root = ctDoc.root;
-  if (!root) return;
 
   const existing = root.elements(CT.Default).find((el: XElement) => el.attribute('Extension')?.value === extension);
   if (existing) return;
@@ -96,7 +127,7 @@ export async function ensureContentTypeDefault(
   root.add(
     new XElement(CT.Default, new XAttribute('Extension', extension), new XAttribute('ContentType', contentType)),
   );
-  ctPart.putXDocument(ctDoc);
+  syncContentTypesPart(pkg);
 }
 
 /** Resolve a relationship target to an absolute part URI. */
@@ -123,7 +154,6 @@ export function relTargetFromSlide(slideUri: string, targetUri: string): string 
   const slideParts = slidePath.split('/').filter(Boolean);
   const targetParts = targetPath.split('/').filter(Boolean);
 
-  slideParts.pop();
   let common = 0;
   while (
     common < slideParts.length &&
@@ -134,7 +164,7 @@ export function relTargetFromSlide(slideUri: string, targetUri: string): string 
   }
 
   const ups = slideParts.length - common;
-  const prefix = ups === 0 ? './' : '../'.repeat(ups);
+  const prefix = '../'.repeat(ups);
   const remainder = targetParts.slice(common).join('/');
   return prefix + remainder;
 }
