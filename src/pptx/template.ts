@@ -27,6 +27,29 @@ export function canonicalizeRelsXml(xml: string): string {
 }
 
 /**
+ * Drop redundant `[Content_Types].xml` Overrides — those whose ContentType already
+ * equals the Default for the part's extension (the lib adds a per-image png Override
+ * even though a png Default covers it). Real PowerPoint / python-pptx emit none of
+ * these; the redundant per-media Overrides are the only content-types difference
+ * from a canonical package.
+ */
+export function canonicalizeContentTypesXml(xml: string): string {
+  const defaults = new Map<string, string>();
+  for (const tag of xml.match(/<Default\b[^>]*\/?>/g) ?? []) {
+    const ext = tag.match(/Extension=["']([^"']+)["']/)?.[1];
+    const ct = tag.match(/ContentType=["']([^"']+)["']/)?.[1];
+    if (ext && ct) defaults.set(ext.toLowerCase(), ct);
+  }
+  return xml.replace(/<Override\b[^>]*\/?>/g, (tag) => {
+    const part = tag.match(/PartName=["']([^"']+)["']/)?.[1];
+    const ct = tag.match(/ContentType=["']([^"']+)["']/)?.[1];
+    if (!part || !ct) return tag;
+    const ext = part.split('.').pop()?.toLowerCase() ?? '';
+    return defaults.get(ext) === ct ? '' : tag;
+  });
+}
+
+/**
  * Re-emit a saved package buffer as a clean OPC zip:
  *  - drop ZIP directory entries (names ending in `/`). OPC part names never end
  *    in `/`; jszip writes folder entries that PowerPoint's strict reader repairs
@@ -46,7 +69,9 @@ async function canonicalizePackage(buffer: Buffer): Promise<Buffer> {
 
   const out = new JSZip();
   for (const name of fileNames) {
-    if (name.endsWith('.rels')) {
+    if (name === CONTENT_TYPES_PART) {
+      out.file(name, canonicalizeContentTypesXml(await src.files[name].async('string')));
+    } else if (name.endsWith('.rels')) {
       out.file(name, canonicalizeRelsXml(await src.files[name].async('string')));
     } else {
       out.file(name, await src.files[name].async('nodebuffer'));

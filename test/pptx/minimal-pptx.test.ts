@@ -80,7 +80,10 @@ describe('minimal valid PPTX', () => {
     expect(slideRels).toContain('../slideLayouts/slideLayout1.xml');
 
     const ct = await readZipPart(outPath, '[Content_Types].xml');
-    expect(ct).toContain('/ppt/media/image1.png');
+    // Images are covered by the png Default, not a redundant per-image Override
+    // (canonicalizePackage strips those — real PowerPoint / python-pptx emit none).
+    expect(ct).toMatch(/Extension=['"]png['"]/);
+    expect(ct).not.toContain('/ppt/media/image1.png');
     expect(ct).toContain('/ppt/slides/slide1.xml');
   });
 });
