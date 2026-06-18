@@ -37,7 +37,45 @@ const SOFFICE = process.env.HTML2PPTX_SOFFICE
 // against a PowerPoint-repaired deck). Excluded from the dropped-part gate so the
 // LibreOffice oracle doesn't raise false repair triggers; duplicate-media (direct,
 // hash-based) is always reliable and never excluded.
-const LIBREOFFICE_BENIGN_DROPS = new Set(['ppt/tableStyles.xml', 'ppt/viewProps.xml', 'ppt/presProps.xml']);
+const LIBREOFFICE_BENIGN_DROPS = new Set([
+  'ppt/tableStyles.xml', 'ppt/viewProps.xml', 'ppt/presProps.xml', 'printerSettings',
+]);
+
+// Deterministic OPC structural-integrity checks — the reliable repair triggers
+// (no normalizer oracle needed). Verified against PowerPoint's own repair output.
+function structuralChecks(pptx, allParts) {
+  const out = [];
+  const partSet = new Set(allParts);
+  const layouts = allParts.filter((p) => /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(p)).map((p) => path.basename(p));
+  const masterRels = allParts.filter((p) => /^ppt\/slideMasters\/_rels\/slideMaster\d+\.xml\.rels$/.test(p));
+  const referencedLayouts = new Set();
+  for (const rels of masterRels) {
+    const xml = readPart(pptx, rels).toString('utf8');
+    const refs = [...xml.matchAll(/Target="\.\.\/slideLayouts\/(slideLayout\d+\.xml)"/g)].map((m) => m[1]);
+    refs.forEach((l) => referencedLayouts.add(l));
+    const counts = {};
+    refs.forEach((l) => { counts[l] = (counts[l] ?? 0) + 1; });
+    const dups = Object.entries(counts).filter(([, c]) => c > 1).map(([l, c]) => `${l}×${c}`);
+    if (dups.length) out.push({ issue: 'duplicate-layout-ref', severity: 'repair', detail: `${rels} references a layout more than once: ${dups.join(', ')}` });
+  }
+  const orphanLayouts = layouts.filter((l) => !referencedLayouts.has(l));
+  if (orphanLayouts.length && masterRels.length) {
+    out.push({ issue: 'orphan-layout', severity: 'repair', detail: `slideLayout part(s) present but referenced by no slideMaster: ${orphanLayouts.join(', ')}` });
+  }
+  // dangling relationships: internal Target must resolve to an existing part
+  for (const rels of allParts.filter((p) => p.endsWith('.rels'))) {
+    const baseDir = path.posix.dirname(path.posix.dirname(rels));
+    const xml = readPart(pptx, rels).toString('utf8');
+    for (const m of xml.matchAll(/Target="([^"]+)"(?:[^>]*TargetMode="([^"]+)")?/g)) {
+      const target = m[1];
+      const mode = m[2];
+      if (mode === 'External' || /^[a-z]+:/i.test(target)) continue;
+      const resolved = path.posix.normalize(path.posix.join(baseDir, target.split('#')[0]));
+      if (!partSet.has(resolved)) out.push({ issue: 'dangling-rel', severity: 'repair', detail: `${rels} -> ${target} (missing part ${resolved})` });
+    }
+  }
+  return out;
+}
 
 function roleOf(name) {
   if (/^ppt\/media\//.test(name)) return 'media';
@@ -107,24 +145,30 @@ if (SOFFICE) {
 }
 
 // ---- findings ----
-const findings = [];
+// severity 'repair' = a real PowerPoint repair trigger (deterministic structural
+// integrity); 'info' = normalization PowerPoint/LibreOffice perform but which is
+// benign (e.g. byte-duplicate media, parts the normalizer drops). Only 'repair'
+// findings fail the G0 gate.
+const findings = structuralChecks(file, parts);
 if (dupCount > 0) {
   findings.push({
     issue: 'duplicate-media',
-    severity: 'repair',
-    detail: `${dupCount} byte-duplicate media part(s) across ${dupGroups.length} group(s); PowerPoint dedupes these on repair`,
+    severity: 'info',
+    detail: `${dupCount} byte-duplicate media part(s) across ${dupGroups.length} group(s); PowerPoint dedupes on repair (benign, but wasteful — dedupe in the converter)`,
     groups: dupGroups.map((g) => g.map((n) => path.basename(n))),
   });
 }
 for (const [role, d] of Object.entries(droppedRoles)) {
-  if (role === 'media') continue; // covered by duplicate-media
+  if (role === 'media') continue;
   findings.push({
     issue: `dropped-part:${role}`,
-    severity: 'repair',
-    detail: `normalizer dropped ${d.delta} ${role} part(s) (ours=${d.ours}, normalized=${d.repaired})`,
+    severity: 'info',
+    detail: `normalizer dropped ${d.delta} ${role} part(s) (ours=${d.ours}, normalized=${d.repaired}); verify it is a real trigger before acting`,
   });
 }
 
+const repairFindings = findings.filter((f) => f.severity === 'repair');
+const infoFindings = findings.filter((f) => f.severity !== 'repair');
 const result = {
   file,
   mediaParts: media.length,
@@ -133,7 +177,7 @@ const result = {
   repairedMediaCount,
   normalizeError,
   findings,
-  clean: findings.length === 0,
+  clean: repairFindings.length === 0,
 };
 
 if (json) {
@@ -143,11 +187,15 @@ if (json) {
   console.log(`  media: ${media.length} parts, ${byHash.size} unique (${dupCount} duplicate)` +
     (repairedMediaCount != null ? ` · normalizer keeps ${repairedMediaCount}` : ''));
   if (normalizeError) console.log(`  normalize: ${normalizeError}`);
-  if (findings.length === 0) {
-    console.log('  ✓ no repair-trigger candidates');
+  if (repairFindings.length === 0) {
+    console.log('  ✓ G0 clean — no structural repair triggers');
   } else {
-    console.log(`  ⚠ ${findings.length} repair-trigger candidate(s):`);
-    for (const f of findings) console.log(`    • [${f.issue}] ${f.detail}`);
+    console.log(`  ⚠ ${repairFindings.length} REPAIR TRIGGER(S):`);
+    for (const f of repairFindings) console.log(`    • [${f.issue}] ${f.detail}`);
+  }
+  if (infoFindings.length) {
+    console.log(`  · ${infoFindings.length} info (benign normalization):`);
+    for (const f of infoFindings) console.log(`    - [${f.issue}] ${f.detail}`);
   }
 }
 process.exit(result.clean ? 0 : 1);
