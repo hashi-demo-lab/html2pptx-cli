@@ -11,6 +11,8 @@ Post-ship analysis for the Pickles deck conversion on `feat/html-to-pptx-cli`, a
 | [analysis-text-fidelity.md](./analysis-text-fidelity.md) | Text measurement, double-text, R5–R8 / AE6 gaps |
 | [analysis-compositor-layers.md](./analysis-compositor-layers.md) | Decompose, raster, native mappers, hybrid rendering |
 | [analysis-pickles-slides.md](./analysis-pickles-slides.md) | 27-slide inventory, registry coverage, component risks |
+| [improvements-2026-06-18.md](./improvements-2026-06-18.md) | Week 1–2 quick wins: CI, Sharp, pino, cacache, css-tree, XSD |
+| [architecture-reliability-2026-06-18.md](./architecture-reliability-2026-06-18.md) | Week 3–6 roadmap: text fidelity, subprocess hardening, checkpoint/resume |
 
 ## Quick status (2026-06-18)
 
