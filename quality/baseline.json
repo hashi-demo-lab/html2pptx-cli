@@ -1,0 +1,715 @@
+{
+  "pptx": "/Users/simon.lynch/git/html2pptx-cli/out.pptx",
+  "gates": {
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "PASS",
+    "G4": "PASS",
+    "gatesPass": true,
+    "g1Msg": "",
+    "g2Auto": "PASS",
+    "g3Auto": "CHECK",
+    "g2Flags": [],
+    "g3Flags": [
+      {
+        "slide": 3,
+        "dupes": [
+          {
+            "s": "2.0",
+            "c": 4
+          }
+        ]
+      },
+      {
+        "slide": 5,
+        "dupes": [
+          {
+            "s": "Security",
+            "c": 2
+          }
+        ]
+      },
+      {
+        "slide": 7,
+        "dupes": [
+          {
+            "s": "Automation",
+            "c": 2
+          },
+          {
+            "s": "Quality",
+            "c": 2
+          },
+          {
+            "s": "Security",
+            "c": 2
+          },
+          {
+            "s": "Lifecycle",
+            "c": 2
+          },
+          {
+            "s": "Operations",
+            "c": 2
+          },
+          {
+            "s": "2.0",
+            "c": 4
+          }
+        ]
+      },
+      {
+        "slide": 13,
+        "dupes": [
+          {
+            "s": "CURRENT",
+            "c": 4
+          },
+          {
+            "s": "NEEDED",
+            "c": 4
+          }
+        ]
+      },
+      {
+        "slide": 16,
+        "dupes": [
+          {
+            "s": "Quality",
+            "c": 2
+          },
+          {
+            "s": "Critical",
+            "c": 2
+          },
+          {
+            "s": "Security",
+            "c": 3
+          },
+          {
+            "s": "High",
+            "c": 5
+          },
+          {
+            "s": "Lifecycle",
+            "c": 2
+          },
+          {
+            "s": "Medium",
+            "c": 3
+          },
+          {
+            "s": "Operations",
+            "c": 2
+          }
+        ]
+      },
+      {
+        "slide": 17,
+        "dupes": [
+          {
+            "s": "Phase 1",
+            "c": 3
+          },
+          {
+            "s": "Quality",
+            "c": 2
+          },
+          {
+            "s": "Phase 2",
+            "c": 4
+          },
+          {
+            "s": "Security",
+            "c": 3
+          },
+          {
+            "s": "Lifecycle",
+            "c": 2
+          },
+          {
+            "s": "Phase 3",
+            "c": 3
+          },
+          {
+            "s": "Operations",
+            "c": 2
+          }
+        ]
+      },
+      {
+        "slide": 25,
+        "dupes": [
+          {
+            "s": "2.0",
+            "c": 4
+          }
+        ]
+      },
+      {
+        "slide": 26,
+        "dupes": [
+          {
+            "s": "FOUNDATION",
+            "c": 2
+          },
+          {
+            "s": "ENABLE",
+            "c": 2
+          },
+          {
+            "s": "ACCELERATE",
+            "c": 2
+          },
+          {
+            "s": "SCALE",
+            "c": 2
+          }
+        ]
+      }
+    ]
+  },
+  "dims": {
+    "D1": 7.52,
+    "D2": 9,
+    "D3": 8,
+    "D4": 7.58,
+    "D5": 3,
+    "D6": 4,
+    "autoScore": 19.1,
+    "score": 39.1
+  },
+  "d1": {
+    "passAt1": 0,
+    "N": 27,
+    "bandSum": 29,
+    "worst5": [
+      {
+        "index": 22,
+        "name": "Thank You",
+        "ratio": 0.9165961371527778,
+        "bandPts": 0,
+        "bandLabel": "Broken"
+      },
+      {
+        "index": 6,
+        "name": "Findings",
+        "ratio": 0.9125379774305555,
+        "bandPts": 0,
+        "bandLabel": "Broken"
+      },
+      {
+        "index": 15,
+        "name": "Transformation",
+        "ratio": 0.9111111111111111,
+        "bandPts": 0,
+        "bandLabel": "Broken"
+      },
+      {
+        "index": 23,
+        "name": "Appendix",
+        "ratio": 0.9088878038194445,
+        "bandPts": 0,
+        "bandLabel": "Broken"
+      },
+      {
+        "index": 2,
+        "name": "The Challenge",
+        "ratio": 0.11201822916666666,
+        "bandPts": 0,
+        "bandLabel": "Broken"
+      }
+    ]
+  },
+  "d4": {
+    "native": 91,
+    "raster": 29,
+    "ratio": 0.76
+  },
+  "d6": {
+    "pptxBytes": 931670,
+    "sizePts": 2,
+    "convertSeconds": 12,
+    "clockPts": 2
+  },
+  "perSlide": [
+    {
+      "index": 1,
+      "name": "Title",
+      "ratio": 0.03748589409722222,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 2,
+      "name": "The Challenge",
+      "ratio": 0.11201822916666666,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 3,
+      "name": "Executive Summary",
+      "ratio": 0.03191948784722222,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 4,
+      "name": "Business Case",
+      "ratio": 0.02518120659722222,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 5,
+      "name": "AI Readiness Impact",
+      "ratio": 0.032646484375,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 6,
+      "name": "Findings",
+      "ratio": 0.9125379774305555,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 7,
+      "name": "Capability Framework",
+      "ratio": 0.026333550347222224,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 8,
+      "name": "Automation Workflows",
+      "ratio": 0.09093532986111111,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 9,
+      "name": "Quality Standards",
+      "ratio": 0.0886740451388889,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 10,
+      "name": "Security & Compliance",
+      "ratio": 0.08791666666666667,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 11,
+      "name": "Lifecycle Management",
+      "ratio": 0.09191948784722222,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 12,
+      "name": "Operational Excellence",
+      "ratio": 0.08964952256944445,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 13,
+      "name": "Guardrail Readiness",
+      "ratio": 0.030684678819444443,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 14,
+      "name": "Additional Scope",
+      "ratio": 0.024541015625,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 15,
+      "name": "Transformation",
+      "ratio": 0.9111111111111111,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 16,
+      "name": "Gap Inventory",
+      "ratio": 0.0830588107638889,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 17,
+      "name": "Gap Mapping",
+      "ratio": 0.07662651909722222,
+      "bandPts": 1,
+      "bandLabel": "Poor"
+    },
+    {
+      "index": 18,
+      "name": "Timeline",
+      "ratio": 0.024224175347222224,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 19,
+      "name": "Business Benefits",
+      "ratio": 0.024703776041666667,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 20,
+      "name": "Module Authoring",
+      "ratio": 0.052644314236111114,
+      "bandPts": 1,
+      "bandLabel": "Poor"
+    },
+    {
+      "index": 21,
+      "name": "Business Value",
+      "ratio": 0.050579427083333336,
+      "bandPts": 1,
+      "bandLabel": "Poor"
+    },
+    {
+      "index": 22,
+      "name": "Thank You",
+      "ratio": 0.9165961371527778,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 23,
+      "name": "Appendix",
+      "ratio": 0.9088878038194445,
+      "bandPts": 0,
+      "bandLabel": "Broken"
+    },
+    {
+      "index": 24,
+      "name": "Assessment Process",
+      "ratio": 0.015226779513888889,
+      "bandPts": 3,
+      "bandLabel": "Near"
+    },
+    {
+      "index": 25,
+      "name": "Maturity Matrix",
+      "ratio": 0.0765234375,
+      "bandPts": 1,
+      "bandLabel": "Poor"
+    },
+    {
+      "index": 26,
+      "name": "Roadmap Detail",
+      "ratio": 0.02895290798611111,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    },
+    {
+      "index": 27,
+      "name": "Next Steps",
+      "ratio": 0.02187282986111111,
+      "bandPts": 2,
+      "bandLabel": "Drift"
+    }
+  ],
+  "textInventory": [
+    {
+      "slide": 1,
+      "runs": 10,
+      "chars": 159,
+      "dupes": []
+    },
+    {
+      "slide": 2,
+      "runs": 12,
+      "chars": 715,
+      "dupes": []
+    },
+    {
+      "slide": 3,
+      "runs": 23,
+      "chars": 1084,
+      "dupes": [
+        {
+          "s": "2.0",
+          "c": 4
+        }
+      ]
+    },
+    {
+      "slide": 4,
+      "runs": 15,
+      "chars": 728,
+      "dupes": []
+    },
+    {
+      "slide": 5,
+      "runs": 27,
+      "chars": 1048,
+      "dupes": [
+        {
+          "s": "Security",
+          "c": 2
+        }
+      ]
+    },
+    {
+      "slide": 6,
+      "runs": 4,
+      "chars": 94,
+      "dupes": []
+    },
+    {
+      "slide": 7,
+      "runs": 23,
+      "chars": 582,
+      "dupes": [
+        {
+          "s": "Automation",
+          "c": 2
+        },
+        {
+          "s": "Quality",
+          "c": 2
+        },
+        {
+          "s": "Security",
+          "c": 2
+        },
+        {
+          "s": "Lifecycle",
+          "c": 2
+        },
+        {
+          "s": "Operations",
+          "c": 2
+        },
+        {
+          "s": "2.0",
+          "c": 4
+        }
+      ]
+    },
+    {
+      "slide": 8,
+      "runs": 18,
+      "chars": 682,
+      "dupes": []
+    },
+    {
+      "slide": 9,
+      "runs": 18,
+      "chars": 648,
+      "dupes": []
+    },
+    {
+      "slide": 10,
+      "runs": 18,
+      "chars": 647,
+      "dupes": []
+    },
+    {
+      "slide": 11,
+      "runs": 19,
+      "chars": 658,
+      "dupes": []
+    },
+    {
+      "slide": 12,
+      "runs": 18,
+      "chars": 612,
+      "dupes": []
+    },
+    {
+      "slide": 13,
+      "runs": 31,
+      "chars": 1197,
+      "dupes": [
+        {
+          "s": "CURRENT",
+          "c": 4
+        },
+        {
+          "s": "NEEDED",
+          "c": 4
+        }
+      ]
+    },
+    {
+      "slide": 14,
+      "runs": 13,
+      "chars": 388,
+      "dupes": []
+    },
+    {
+      "slide": 15,
+      "runs": 4,
+      "chars": 100,
+      "dupes": []
+    },
+    {
+      "slide": 16,
+      "runs": 58,
+      "chars": 1412,
+      "dupes": [
+        {
+          "s": "Quality",
+          "c": 2
+        },
+        {
+          "s": "Critical",
+          "c": 2
+        },
+        {
+          "s": "Security",
+          "c": 3
+        },
+        {
+          "s": "High",
+          "c": 5
+        },
+        {
+          "s": "Lifecycle",
+          "c": 2
+        },
+        {
+          "s": "Medium",
+          "c": 3
+        },
+        {
+          "s": "Operations",
+          "c": 2
+        }
+      ]
+    },
+    {
+      "slide": 17,
+      "runs": 47,
+      "chars": 1130,
+      "dupes": [
+        {
+          "s": "Phase 1",
+          "c": 3
+        },
+        {
+          "s": "Quality",
+          "c": 2
+        },
+        {
+          "s": "Phase 2",
+          "c": 4
+        },
+        {
+          "s": "Security",
+          "c": 3
+        },
+        {
+          "s": "Lifecycle",
+          "c": 2
+        },
+        {
+          "s": "Phase 3",
+          "c": 3
+        },
+        {
+          "s": "Operations",
+          "c": 2
+        }
+      ]
+    },
+    {
+      "slide": 18,
+      "runs": 37,
+      "chars": 754,
+      "dupes": []
+    },
+    {
+      "slide": 19,
+      "runs": 20,
+      "chars": 721,
+      "dupes": []
+    },
+    {
+      "slide": 20,
+      "runs": 18,
+      "chars": 1702,
+      "dupes": []
+    },
+    {
+      "slide": 21,
+      "runs": 27,
+      "chars": 679,
+      "dupes": []
+    },
+    {
+      "slide": 22,
+      "runs": 3,
+      "chars": 89,
+      "dupes": []
+    },
+    {
+      "slide": 23,
+      "runs": 4,
+      "chars": 120,
+      "dupes": []
+    },
+    {
+      "slide": 24,
+      "runs": 25,
+      "chars": 499,
+      "dupes": []
+    },
+    {
+      "slide": 25,
+      "runs": 45,
+      "chars": 1515,
+      "dupes": [
+        {
+          "s": "2.0",
+          "c": 4
+        }
+      ]
+    },
+    {
+      "slide": 26,
+      "runs": 28,
+      "chars": 888,
+      "dupes": [
+        {
+          "s": "FOUNDATION",
+          "c": 2
+        },
+        {
+          "s": "ENABLE",
+          "c": 2
+        },
+        {
+          "s": "ACCELERATE",
+          "c": 2
+        },
+        {
+          "s": "SCALE",
+          "c": 2
+        }
+      ]
+    },
+    {
+      "slide": 27,
+      "runs": 20,
+      "chars": 687,
+      "dupes": []
+    }
+  ],
+  "regressions": null
+}

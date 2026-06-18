@@ -6,7 +6,7 @@ import type { PmlPackage, PmlPart } from 'openxmlsdkts';
 import { BrowserSession, type BrowserSessionOptions } from '../browser/context.js';
 import { prepareExportEnvironment } from '../browser/export-prep.js';
 import { navigateToSlide } from '../browser/slide-nav.js';
-import { convertSlide } from '../compositor/assemble.js';
+import { convertSlide, type LayerDecision } from '../compositor/assemble.js';
 import { runFullSlideDiff } from '../diff/full-slide.js';
 import { formatReportSummary, writeDiffReport } from '../diff/report.js';
 import { RelationshipAllocator } from '../pptx/relationships.js';
@@ -169,6 +169,10 @@ export async function runConvertPipeline(
   // attempt reuses the same part instead of re-running addSlide (which would
   // append a duplicate/orphan slide to p:sldIdLst and corrupt the deck).
   const slidePartCache = new Map<number, PmlPart>();
+  // Accumulate per-slide layer decisions so `--keep` can persist a structured
+  // layer-decision log (D4 native-first ratio source for the scorer). A retried
+  // attempt overwrites its slot, so the last successful attempt wins.
+  const slideDecisions = new Map<number, LayerDecision[]>();
   const getOrAllocateSlidePart = async (slideNumber: number): Promise<PmlPart> => {
     const cached = slidePartCache.get(slideNumber);
     if (cached) return cached;
@@ -191,7 +195,7 @@ export async function runConvertPipeline(
     await resetSpTree(slidePart);
     const builder = await SpTreeBuilder.create(pkg, slidePart, relAlloc);
 
-    await convertSlide(session.page, slidePart, builder, {
+    const slideResult = await convertSlide(session.page, slidePart, builder, {
       workDir: path.join(workDir, `slide-${slideNumber}`),
       timeoutMs: options.perLayerDiffTimeoutMs,
       onLayerDecision: (d) => {
@@ -209,6 +213,8 @@ export async function runConvertPipeline(
         }
       },
     });
+
+    slideDecisions.set(slideNumber, slideResult.decisions);
 
     await builder.finalize();
     slideLog.info({ durationMs: Date.now() - started }, 'slide converted');
@@ -320,6 +326,22 @@ export async function runConvertPipeline(
   }
 
   log.info({ outputPath }, 'wrote PPTX');
+
+  if (options.keep) {
+    // Structured layer-decision log: native vs raster per layer, per slide.
+    // Feeds the deck scorer's D4 (native-first ratio) without changing output.
+    const decisionsOut = [...slideDecisions.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([slide, decisions]) => ({ slide, decisions }));
+    await fs
+      .writeFile(
+        path.join(workDir, 'layer-decisions.json'),
+        JSON.stringify(decisionsOut, null, 2),
+      )
+      .catch((err) => {
+        log.debug({ err: (err as Error).message }, 'failed to write layer-decisions.json');
+      });
+  }
 
   if (!options.keep) {
     await fs.rm(workDir, { recursive: true, force: true }).catch((err) => {

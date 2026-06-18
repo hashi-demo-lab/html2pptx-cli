@@ -1,0 +1,9 @@
+{
+  "D2": 9,
+  "D3": 8,
+  "D5": 3,
+  "G2": "PASS",
+  "G3": "PASS",
+  "G4": "PASS",
+  "_note": "G3 auto-CHECK flags (e.g. slide16 'High'x5, slide25 '2.0'x4) are distinct table cells repeating the same value, NOT overlapping double-text -> confirmed PASS. G2 PASS: text is native on every slide (serialized with generated ns-prefixes like <p94:t>, still editable). D2/D3/D5 are rubric baseline estimates pending manual visual scoring / real-PowerPoint AE check."
+}
