@@ -121,6 +121,25 @@ function verifyRequiredParts(entries: Set<string>): ValidatePptxResult {
   return { ok: true };
 }
 
+/**
+ * Reject ZIP directory entries (names ending in `/`). OPC part names never end in
+ * `/`, so a conformant package contains only file entries. Some zip writers (jszip)
+ * add folder entries; the XSD/OpenXml validators, LibreOffice and python-pptx all
+ * ignore them, but PowerPoint's strict OPC reader prompts to repair.
+ */
+function verifyNoDirectoryEntries(entries: Set<string>): ValidatePptxResult {
+  const dirs = [...entries].filter((entry) => entry.endsWith('/'));
+  if (dirs.length > 0) {
+    const preview = dirs.slice(0, 5).join(', ');
+    const suffix = dirs.length > 5 ? ` (+${dirs.length - 5} more)` : '';
+    return {
+      ok: false,
+      message: `package contains ${dirs.length} ZIP directory entr${dirs.length === 1 ? 'y' : 'ies'} — PowerPoint prompts to repair: ${preview}${suffix}`,
+    };
+  }
+  return { ok: true };
+}
+
 async function verifyContentTypes(filePath: string, entries: Set<string>): Promise<ValidatePptxResult> {
   try {
     const doc = parseXmlPart(await readPackagePart(filePath, CONTENT_TYPES_PART), CONTENT_TYPES_PART);
@@ -518,6 +537,7 @@ export async function validatePptxOutput(
 
   const checks: Array<() => Promise<ValidatePptxResult> | ValidatePptxResult> = [
     () => verifyRequiredParts(entries),
+    () => verifyNoDirectoryEntries(entries),
     () => verifyContentTypes(filePath, entries),
     () => scanForInvalidAttributes(filePath, entries),
     () => verifyNamespaceHygiene(filePath, entries),

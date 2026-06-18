@@ -28,7 +28,10 @@ async function rewriteZip(
   await fs.mkdir(extractDir, { recursive: true });
   await execFileAsync('unzip', ['-q', sourcePath, '-d', extractDir]);
   await mutate(extractDir);
-  await execFileAsync('zip', ['-qr', outputPath, '.'], { cwd: extractDir });
+  // -D: omit directory entries so the rewritten package is OPC-clean (matches
+  // what writePackage emits) and exercises the intended validation, not the
+  // directory-entry guard.
+  await execFileAsync('zip', ['-qrD', outputPath, '.'], { cwd: extractDir });
   await fs.rm(extractDir, { recursive: true, force: true });
 }
 

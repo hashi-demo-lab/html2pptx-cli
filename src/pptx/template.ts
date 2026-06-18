@@ -6,6 +6,7 @@ import { PmlPackage } from 'openxmlsdkts';
 import { finalizeContentTypes } from './relationships.js';
 
 const PKG_REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const CONTENT_TYPES_PART = '[Content_Types].xml';
 
 /**
  * Canonicalize an OPC relationships part. openxmlsdkts serializes lib-created
@@ -25,21 +26,38 @@ export function canonicalizeRelsXml(xml: string): string {
   return out;
 }
 
-/** Rewrite every `*.rels` entry in a saved package buffer to canonical form. */
-async function canonicalizePackageRels(buffer: Buffer): Promise<Buffer> {
-  const zip = await JSZip.loadAsync(buffer);
-  const relsEntries = Object.keys(zip.files).filter((name) => name.endsWith('.rels'));
-  let changed = false;
-  for (const name of relsEntries) {
-    const original = await zip.files[name].async('string');
-    const canonical = canonicalizeRelsXml(original);
-    if (canonical !== original) {
-      zip.file(name, canonical);
-      changed = true;
+/**
+ * Re-emit a saved package buffer as a clean OPC zip:
+ *  - drop ZIP directory entries (names ending in `/`). OPC part names never end
+ *    in `/`; jszip writes folder entries that PowerPoint's strict reader repairs
+ *    over (LibreOffice, python-pptx, the XSD/OpenXml validators all ignore them).
+ *  - canonicalize every `*.rels` root (see canonicalizeRelsXml).
+ *  - emit `[Content_Types].xml` first, as PowerPoint expects.
+ */
+async function canonicalizePackage(buffer: Buffer): Promise<Buffer> {
+  const src = await JSZip.loadAsync(buffer);
+  const fileNames = Object.keys(src.files)
+    .filter((name) => !src.files[name].dir)
+    .sort((a, b) => {
+      if (a === CONTENT_TYPES_PART) return -1;
+      if (b === CONTENT_TYPES_PART) return 1;
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+
+  const out = new JSZip();
+  for (const name of fileNames) {
+    if (name.endsWith('.rels')) {
+      out.file(name, canonicalizeRelsXml(await src.files[name].async('string')));
+    } else {
+      out.file(name, await src.files[name].async('nodebuffer'));
     }
   }
-  if (!changed) return buffer;
-  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  // jszip implicitly creates folder entries for nested paths (e.g. `ppt/media/`).
+  // OPC packages must not contain directory entries, so strip them before emit.
+  for (const name of Object.keys(out.files)) {
+    if (out.files[name].dir) delete out.files[name];
+  }
+  return out.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -97,6 +115,6 @@ export async function writePackage(pkg: PmlPackage, outputPath: string): Promise
   finalizeContentTypes(pkg);
   const blob = await pkg.saveToBlobAsync();
   const buffer = Buffer.from(await blob.arrayBuffer());
-  const canonical = await canonicalizePackageRels(buffer);
+  const canonical = await canonicalizePackage(buffer);
   await fs.writeFile(outputPath, canonical);
 }
