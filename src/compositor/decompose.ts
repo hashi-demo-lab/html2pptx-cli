@@ -258,14 +258,14 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
       }
     };
 
-    root.querySelectorAll('*').forEach((el) => {
-      considerElement(el);
-    });
-
-    // Slide root itself may carry background
+    // Slide root background must emit before descendants so it paints behind child layers.
     if (!isInsideComponent(root)) {
       considerElement(root);
     }
+
+    root.querySelectorAll('*').forEach((el) => {
+      considerElement(el);
+    });
 
     layers.sort((a, b) => {
       if (a.zIndex !== b.zIndex) return a.zIndex - b.zIndex;
