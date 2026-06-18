@@ -30,7 +30,7 @@ function blankSpTree(): XElement {
  * Assemble a single native layer fragment into a one-slide PPTX for per-layer diff rendering.
  * Uses a fresh spTree so template placeholders and relationship state cannot leak into output.
  */
-export async function writeThrowawaySlide(fragment: XElement, outputPath: string): Promise<void> {
+export async function writeThrowawaySlide(fragment: XElement | XElement[], outputPath: string): Promise<void> {
   const pkg = await openTemplate();
   const pres = await pkg.presentationPart();
   if (!pres) {
@@ -39,7 +39,10 @@ export async function writeThrowawaySlide(fragment: XElement, outputPath: string
 
   const slide = await getFirstSlide(pres);
   const spTree = blankSpTree();
-  spTree.add(fragment);
+  const fragments = Array.isArray(fragment) ? fragment : [fragment];
+  for (const item of fragments) {
+    spTree.add(item);
+  }
   await putSpTree(slide, spTree);
 
   await writePackage(pkg, outputPath);

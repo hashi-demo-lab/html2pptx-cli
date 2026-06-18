@@ -15,6 +15,8 @@ interface RawLayer {
   styles: LayerStyles;
   tagName: string;
   path: string;
+  sourceSelector?: string;
+  pseudo?: '::before' | '::after';
 }
 
 /** Walk `.slide.current` DOM and emit visual layers back→front. */
@@ -145,33 +147,97 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
 
     const layers: RawLayer[] = [];
     let paintOrder = 0;
+    let layerSourceId = 0;
+
+    const sourceSelectorFor = (el: Element): string => {
+      const existing = el.getAttribute('data-html2pptx-layer-source');
+      if (existing) return `[data-html2pptx-layer-source="${existing}"]`;
+      const id = `html2pptx-layer-${layerSourceId++}`;
+      el.setAttribute('data-html2pptx-layer-source', id);
+      return `[data-html2pptx-layer-source="${id}"]`;
+    };
+
+    const parsePx = (value: string): number | undefined => {
+      if (!value || value === 'auto') return undefined;
+      const parsed = parseFloat(value);
+      return Number.isFinite(parsed) ? parsed : undefined;
+    };
+
+    const pseudoBounds = (
+      el: Element,
+      pseudo: '::before' | '::after',
+      cs: CSSStyleDeclaration,
+    ): { x: number; y: number; width: number; height: number } => {
+      const rect = el.getBoundingClientRect();
+      const left = parsePx(cs.left);
+      const right = parsePx(cs.right);
+      const top = parsePx(cs.top);
+      const bottom = parsePx(cs.bottom);
+      let width = parsePx(cs.width);
+      let height = parsePx(cs.height);
+
+      if (width === undefined && left !== undefined && right !== undefined) {
+        width = Math.max(0, rect.width - left - right);
+      }
+      if (height === undefined && top !== undefined && bottom !== undefined) {
+        height = Math.max(0, rect.height - top - bottom);
+      }
+      width ??= rect.width;
+      height ??= rect.height;
+
+      const x = left !== undefined
+        ? rect.left + left
+        : right !== undefined
+          ? rect.right - right - width
+          : rect.left;
+      const y = top !== undefined
+        ? rect.top + top
+        : bottom !== undefined
+          ? rect.bottom - bottom - height
+          : rect.top;
+
+      return {
+        x: x - stageRect.left,
+        y: y - stageRect.top,
+        width,
+        height,
+      };
+    };
 
     const emitLayer = (
       el: Element,
       styles: LayerStyles,
       pseudo?: '::before' | '::after',
     ): void => {
-      const rect = el.getBoundingClientRect();
-      const width = rect.width;
-      const height = rect.height;
+      const cs = pseudo ? getComputedStyle(el, pseudo) : getComputedStyle(el);
+      const bounds = pseudo
+        ? pseudoBounds(el, pseudo, cs)
+        : (() => {
+          const rect = el.getBoundingClientRect();
+          return {
+            x: rect.left - stageRect.left,
+            y: rect.top - stageRect.top,
+            width: rect.width,
+            height: rect.height,
+          };
+        })();
+      const width = bounds.width;
+      const height = bounds.height;
       if (width < minPx || height < minPx) return;
 
-      const cs = pseudo ? getComputedStyle(el, pseudo) : getComputedStyle(el);
       const zIndex = cs.zIndex === 'auto' ? 0 : parseInt(cs.zIndex, 10) || 0;
+      const sourceSelector = sourceSelectorFor(el);
 
       layers.push({
-        bounds: {
-          x: rect.left - stageRect.left,
-          y: rect.top - stageRect.top,
-          width,
-          height,
-        },
+        bounds,
         zIndex,
         paintOrder: paintOrder++,
         typeHint: classifyType(styles),
         styles,
         tagName: pseudo ? `${el.tagName.toLowerCase()}${pseudo}` : el.tagName.toLowerCase(),
         path: pseudo ? `${cssPath(el)}${pseudo}` : cssPath(el),
+        sourceSelector,
+        pseudo,
       });
     };
 
@@ -217,5 +283,7 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
     styles: layer.styles,
     tagName: layer.tagName,
     path: layer.path,
+    sourceSelector: layer.sourceSelector,
+    pseudo: layer.pseudo,
   }));
 }

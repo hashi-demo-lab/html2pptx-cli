@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { SUPPRESS_BEFORE_CLASS } from '../text/content-inject.js';
 
 /** CSS injected before capture to freeze deck state for export */
 export const EXPORT_PREP_CSS = `
@@ -16,6 +17,10 @@ export const EXPORT_PREP_CSS = `
 }
 #progress, #counter, #help {
   display: none !important;
+  visibility: hidden !important;
+}
+.${SUPPRESS_BEFORE_CLASS}::before {
+  content: none !important;
   visibility: hidden !important;
 }
 `.trim();

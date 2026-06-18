@@ -19,6 +19,8 @@ export interface PxBounds {
 export interface ComponentSpec {
   id: string;
   rootSelector: string;
+  /** Exact selector for this component instance. Defaults to rootSelector for older tests/specs. */
+  sourceSelector?: string;
   bounds: PxBounds;
   classes: string[];
   tagName: string;
@@ -39,6 +41,8 @@ export interface MapperResult {
   textExclusions?: string[];
   /** Prefer raster even when native shapes were emitted (hybrid fallback). */
   preferRasterFallback?: boolean;
+  /** Keep native output even when the visual diff gate would otherwise rasterize. */
+  preserveNativeOnRasterFallback?: boolean;
   nextShapeId: number;
 }
 

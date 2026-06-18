@@ -134,7 +134,7 @@ function timedOutLayerResult(): PerLayerDiffResult {
 export async function diffNativeFragment(
   page: Page,
   layer: Layer,
-  fragment: XElement,
+  fragment: XElement | XElement[],
   workDir: string,
   options: PerLayerDiffOptions = {},
 ): Promise<PerLayerDiffResult> {

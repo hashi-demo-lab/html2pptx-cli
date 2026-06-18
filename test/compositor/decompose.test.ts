@@ -121,12 +121,31 @@ const PSEUDO_DECK_HTML = `<!DOCTYPE html>
     inset: 0;
     background: linear-gradient(90deg, rgb(15, 98, 254) 0%, rgb(166, 200, 255) 100%);
   }
+  .bullet {
+    position: absolute;
+    left: 720px;
+    top: 260px;
+    width: 180px;
+    height: 30px;
+    background: transparent;
+  }
+  .bullet::before {
+    content: '';
+    position: absolute;
+    left: 12px;
+    top: 9px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgb(15, 98, 254);
+  }
 </style>
 </head>
 <body>
 <div id="stage">
   <section class="slide current">
     <div class="timeline-axis"></div>
+    <div class="bullet"></div>
   </section>
 </div>
 </body>
@@ -154,9 +173,21 @@ describe.skipIf(!browserAvailable)('decomposeLayers pseudo elements', () => {
 
   it('emits ::before layers when parent has no direct fill', async () => {
     const layers = await decomposeLayers(session.page);
-    const pseudo = layers.find((l) => l.path.endsWith('::before'));
+    const pseudo = layers.find((l) => l.path.endsWith('.timeline-axis::before'));
     expect(pseudo).toBeDefined();
     expect(pseudo!.typeHint).toBe('linear-gradient');
     expect(pseudo!.styles.backgroundImage).toContain('linear-gradient');
+  });
+
+  it('uses computed pseudo-element bounds instead of the host rectangle', async () => {
+    const layers = await decomposeLayers(session.page);
+    const pseudo = layers.find((l) => l.path.endsWith('.bullet::before'));
+    expect(pseudo).toBeDefined();
+    expect(pseudo!.bounds.x).toBeCloseTo(732, 0);
+    expect(pseudo!.bounds.y).toBeCloseTo(269, 0);
+    expect(pseudo!.bounds.width).toBeCloseTo(5, 0);
+    expect(pseudo!.bounds.height).toBeCloseTo(5, 0);
+    expect(pseudo!.sourceSelector).toMatch(/data-html2pptx-layer-source/);
+    expect(pseudo!.pseudo).toBe('::before');
   });
 });

@@ -72,6 +72,16 @@ export async function measureSlideText(
         if (tag === 'SCRIPT' || tag === 'STYLE') return false;
         const text = el.textContent?.replace(/\s+/g, ' ').trim() ?? '';
         if (!text) return false;
+        if (
+          el.closest('table.data-table th, table.data-table td')
+          && (
+            el.classList.contains('tag')
+            || el.classList.contains('phase-tag')
+            || el.classList.contains('calc-tag')
+          )
+        ) {
+          return false;
+        }
         if (tag === 'TH' || tag === 'TD' || tag === 'OUTPUT') return true;
         if (el.localName === 'text') return true;
         if (el.classList.contains('html2pptx-injected')) return true;

@@ -188,4 +188,50 @@ describe('captureLayerRasterAdaptive', () => {
     });
     expect(png).toBeNull();
   });
+
+  it('does not reveal measured text for icon-only retries on empty clips', async () => {
+    await loadDeck(TEXT_ONLY_CLIP_HTML, 'text-only-icon.html');
+    const page = session.page;
+    const measureResult = await measureSlideText(page);
+    await applyTextExclusion(page, measureResult);
+
+    const bounds = await page.evaluate(() => {
+      const stage = document.getElementById('stage')!.getBoundingClientRect();
+      const label = document.querySelector('.label')!.getBoundingClientRect();
+      return {
+        x: label.left - stage.left,
+        y: label.top - stage.top,
+        width: label.width,
+        height: label.height,
+      };
+    });
+
+    const layer = {
+      id: 3,
+      bounds,
+      zIndex: 0,
+      typeHint: 'complex' as const,
+      styles: {
+        backgroundColor: 'transparent',
+        backgroundImage: 'none',
+        borderTopLeftRadius: '0px',
+        borderTopRightRadius: '0px',
+        borderBottomLeftRadius: '0px',
+        borderBottomRightRadius: '0px',
+        boxShadow: 'none',
+        opacity: 1,
+      },
+      tagName: 'span',
+      path: '.label',
+    };
+
+    await expect(captureLayerRasterAdaptive(page, layer, measureResult, {
+      iconOnly: true,
+    })).rejects.toThrow(/no visible pixels/i);
+
+    const labelVisibility = await page.evaluate(() =>
+      getComputedStyle(document.querySelector('.label')!).visibility,
+    );
+    expect(labelVisibility).toBe('hidden');
+  });
 });

@@ -110,6 +110,7 @@ function specToLayer(spec: ComponentSpec, id: number): Layer {
     },
     tagName: spec.tagName.toLowerCase(),
     path: spec.rootSelector,
+    sourceSelector: spec.sourceSelector ?? spec.rootSelector,
   };
 }
 
@@ -145,11 +146,11 @@ async function processComponent(
   let useNative = result.shapes.length > 0 && !result.preferRasterFallback;
   let diffPixelRatio: number | undefined;
 
-  if (useNative && result.shapes.length === 1) {
+  if (useNative) {
     const diff = await diffNativeFragment(
       page,
       syntheticLayer,
-      result.shapes[0],
+      result.shapes,
       path.join(workDir, `component-${layerId}`),
       options,
     );
@@ -158,6 +159,13 @@ async function processComponent(
     }
     useNative = diff.pass;
     diffPixelRatio = diff.diffPixelRatio;
+  }
+
+  const preservedNativeAfterDiff = !useNative
+    && result.preserveNativeOnRasterFallback
+    && result.shapes.length > 0;
+  if (preservedNativeAfterDiff) {
+    useNative = true;
   }
 
   if (useNative) {
@@ -169,14 +177,14 @@ async function processComponent(
       typeHint: 'solid-rect',
       path: spec.rootSelector,
       outcome: 'native',
-      reason: result.shapes.length > 1 ? 'multi-shape component' : undefined,
+      reason: preservedNativeAfterDiff ? 'preserved editable native output after diff mismatch' : undefined,
       diffPixelRatio,
     };
     decisions.push(decision);
     options.onLayerDecision?.(decision);
   }
 
-  if (!useNative || result.rasterizeSubtree) {
+  if (!useNative) {
     if (result.textExclusions?.length) {
       await applyComponentTextExclusions(page, result.textExclusions);
     }
@@ -196,7 +204,7 @@ async function processComponent(
       const iconOnly = !result.textExclusions?.length;
       const png = await captureLayerRasterAdaptive(page, syntheticLayer, measureResult, {
         iconOnly,
-        nativeCoversVisuals: useNative,
+        nativeCoversVisuals: false,
         excludeText: false,
       });
       if (!png) {

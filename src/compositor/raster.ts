@@ -2,8 +2,6 @@ import type { Page } from 'playwright';
 import { PNG } from 'pngjs';
 import {
   applyTextExclusion,
-  clipHasVisibleContent,
-  revertTextExclusion,
 } from '../browser/text-exclusion.js';
 import { screenshotClip } from '../browser/capture.js';
 import type { MeasureResult } from '../text/measure.js';
@@ -51,16 +49,72 @@ async function screenshotLayer(
   layer: Layer,
   scale: number,
 ): Promise<Buffer> {
-  return screenshotClip(
-    page,
-    {
-      x: layer.bounds.x,
-      y: layer.bounds.y,
-      width: layer.bounds.width,
-      height: layer.bounds.height,
-    },
-    { scale },
-  );
+  const targetSelector = layer.sourceSelector;
+  if (!targetSelector) {
+    return screenshotClip(
+      page,
+      {
+        x: layer.bounds.x,
+        y: layer.bounds.y,
+        width: layer.bounds.width,
+        height: layer.bounds.height,
+      },
+      { scale },
+    );
+  }
+
+  await page.evaluate(({ selector, bounds }) => {
+    const target = document.querySelector(selector);
+    if (!target) return;
+
+    const stage = document.getElementById('stage');
+    if (!stage) return;
+    const stageRect = stage.getBoundingClientRect();
+    const left = stageRect.left + bounds.x;
+    const top = stageRect.top + bounds.y;
+    const right = left + bounds.width;
+    const bottom = top + bounds.height;
+    const restoreAttr = 'data-html2pptx-raster-restore-visibility';
+
+    const overlaps = (el: Element): boolean => {
+      const rect = el.getBoundingClientRect();
+      return rect.right > left && rect.left < right && rect.bottom > top && rect.top < bottom;
+    };
+
+    document
+      .querySelectorAll('[data-html2pptx-layer-source], [data-html2pptx-component-id]')
+      .forEach((el) => {
+        if (el === target) return;
+        if (el.contains(target)) return;
+        if (!target.contains(el) && !overlaps(el)) return;
+        const htmlEl = el as HTMLElement;
+        if (htmlEl.hasAttribute(restoreAttr)) return;
+        htmlEl.setAttribute(restoreAttr, htmlEl.style.visibility);
+        htmlEl.style.visibility = 'hidden';
+      });
+  }, { selector: targetSelector, bounds: layer.bounds });
+
+  try {
+    return await screenshotClip(
+      page,
+      {
+        x: layer.bounds.x,
+        y: layer.bounds.y,
+        width: layer.bounds.width,
+        height: layer.bounds.height,
+      },
+      { scale },
+    );
+  } finally {
+    await page.evaluate(() => {
+      const restoreAttr = 'data-html2pptx-raster-restore-visibility';
+      document.querySelectorAll(`[${restoreAttr}]`).forEach((el) => {
+        const htmlEl = el as HTMLElement;
+        htmlEl.style.visibility = htmlEl.getAttribute(restoreAttr) ?? '';
+        htmlEl.removeAttribute(restoreAttr);
+      });
+    });
+  }
 }
 
 /**
@@ -101,36 +155,9 @@ export async function captureLayerRasterAdaptive(
   measureResult?: MeasureResult,
   options: AdaptiveRasterCaptureOptions = {},
 ): Promise<Buffer | null> {
-  const hasDomContent = await clipHasVisibleContent(page, layer.bounds);
-  if (!hasDomContent && options.iconOnly) {
-    await revertTextExclusion(page);
-    try {
-      const png = await screenshotLayer(page, layer, RASTER_CAPTURE_SCALE);
-      if (pngHasVisibleContent(png)) {
-        await applyTextExclusion(page, measureResult);
-        return png;
-      }
-    } finally {
-      await applyTextExclusion(page, measureResult);
-    }
-  }
-
   let png = await captureLayerRaster(page, layer, measureResult, options);
   if (pngHasVisibleContent(png)) {
     return png;
-  }
-
-  if (options.iconOnly) {
-    await revertTextExclusion(page);
-    try {
-      png = await screenshotLayer(page, layer, RASTER_CAPTURE_SCALE);
-      if (pngHasVisibleContent(png)) {
-        await applyTextExclusion(page, measureResult);
-        return png;
-      }
-    } finally {
-      await applyTextExclusion(page, measureResult);
-    }
   }
 
   if (options.nativeCoversVisuals) {

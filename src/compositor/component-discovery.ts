@@ -32,41 +32,240 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
     if (!slide || !stage) return [] as Array<{
       id: string;
       rootSelector: string;
+      sourceSelector: string;
       bounds: { x: number; y: number; w: number; h: number };
       classes: string[];
       tagName: string;
       dataName?: string;
+      meta?: Record<string, unknown>;
     }>;
 
     const stageRect = stage.getBoundingClientRect();
     const slideEl = slide as HTMLElement;
     const dataName = slideEl.dataset.name;
+    const relBounds = (rect: DOMRect): { x: number; y: number; w: number; h: number } => ({
+      x: rect.left - stageRect.left,
+      y: rect.top - stageRect.top,
+      w: rect.width,
+      h: rect.height,
+    });
+    const classesFor = (el: Element): string[] => Array.from(el.classList);
+
+    const pseudoBounds = (host: Element, pseudo: '::before' | '::after') => {
+      const hostRect = host.getBoundingClientRect();
+      const cs = getComputedStyle(host, pseudo);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.content === 'none') return undefined;
+
+      const px = (value: string): number | undefined => {
+        if (!value || value === 'auto') return undefined;
+        const parsed = parseFloat(value);
+        return Number.isFinite(parsed) ? parsed : undefined;
+      };
+
+      const left = px(cs.left);
+      const right = px(cs.right);
+      const top = px(cs.top);
+      const bottom = px(cs.bottom);
+      let width = px(cs.width);
+      let height = px(cs.height);
+
+      if (width === undefined && left !== undefined && right !== undefined) {
+        width = Math.max(0, hostRect.width - left - right);
+      }
+      if (height === undefined && top !== undefined && bottom !== undefined) {
+        height = Math.max(0, hostRect.height - top - bottom);
+      }
+      width ??= hostRect.width;
+      height ??= hostRect.height;
+
+      const x = left !== undefined
+        ? hostRect.left + left
+        : right !== undefined
+          ? hostRect.right - right - width
+          : hostRect.left;
+      const y = top !== undefined
+        ? hostRect.top + top
+        : bottom !== undefined
+          ? hostRect.bottom - bottom - height
+          : hostRect.top;
+
+      return relBounds(new DOMRect(x, y, width, height));
+    };
+
+    const collectCards = (el: Element) => {
+      const cardSelectors = [
+        ':scope > .tile',
+        ':scope > .score-tile',
+        ':scope > .gap-row',
+        ':scope > .process-step',
+        ':scope > .roadmap-phase',
+        ':scope > .stat-col',
+        ':scope > .benefit-col',
+        ':scope > .next-col',
+        ':scope > .guard-card',
+        ':scope > .panel',
+        ':scope > .calc-group',
+        ':scope > .cres',
+        ':scope > .pillar-item',
+        ':scope > .ba-col',
+        ':scope > .outcome',
+      ];
+      const seen = new Set<Element>();
+      const cards: Array<{
+        selector: string;
+        bounds: { x: number; y: number; w: number; h: number };
+        classes: string[];
+      }> = [];
+      for (const selector of cardSelectors) {
+        el.querySelectorAll(selector).forEach((child) => {
+          if (seen.has(child)) return;
+          seen.add(child);
+          const rect = child.getBoundingClientRect();
+          if (rect.width < 2 || rect.height < 2) return;
+          cards.push({
+            selector: selector.replace(':scope > ', ''),
+            bounds: relBounds(rect),
+            classes: classesFor(child),
+          });
+        });
+      }
+      return cards;
+    };
+
+    const collectTimeline = (el: Element) => {
+      const nodes = Array.from(el.querySelectorAll('.tl-node')).map((node) => {
+        const rect = node.getBoundingClientRect();
+        const classes = classesFor(node);
+        return {
+          index: node.textContent?.trim() ?? '',
+          leftPct: parseFloat(getComputedStyle(node).left) || 0,
+          pillarClass: classes.find((c) => c.startsWith('pillar-')),
+          bounds: relBounds(rect),
+        };
+      });
+      const axis = el.querySelector('.timeline-axis');
+      const axisBounds = axis
+        ? (pseudoBounds(axis, '::before') ?? relBounds(axis.getBoundingClientRect()))
+        : undefined;
+      return { nodes, axisBounds };
+    };
+
+    const collectCalcBars = (el: Element) => {
+      return Array.from(el.querySelectorAll('.cbar')).map((bar) => {
+        const track = bar.querySelector('.cbar-track');
+        const trackRect = track?.getBoundingClientRect();
+        const segments = track && trackRect
+          ? Array.from(track.querySelectorAll('.cbar-fill')).map((seg) => {
+            const rect = seg.getBoundingClientRect();
+            const classes = classesFor(seg);
+            return {
+              kind: classes.find((c) => c !== 'cbar-fill') ?? '',
+              widthPct: trackRect.width > 0 ? (rect.width / trackRect.width) * 100 : 0,
+              color: getComputedStyle(seg).backgroundColor,
+            };
+          }).filter((seg) => seg.widthPct > 0)
+          : [];
+        return {
+          label: bar.querySelector('.cbar-label')?.textContent?.trim() ?? '',
+          segments,
+          bounds: trackRect ? relBounds(trackRect) : { x: 0, y: 0, w: 0, h: 0 },
+        };
+      }).filter((bar) => bar.bounds.w > 0 && bar.bounds.h > 0);
+    };
+
+    const collectTable = (table: Element) => {
+      const rows = Array.from(table.querySelectorAll('tr'));
+      const cells: Array<{
+        row: number;
+        col: number;
+        text: string;
+        isHeader: boolean;
+        highlighted: boolean;
+        fontSize: number;
+        color: string;
+        weight: string;
+        align: string;
+        transform: string;
+      }> = [];
+      const colWidths: number[] = [];
+      const rowHeights: number[] = [];
+      rows.forEach((row, rowIdx) => {
+        let colIdx = 0;
+        const rowRect = row.getBoundingClientRect();
+        rowHeights[rowIdx] = rowRect.height;
+        row.querySelectorAll('th,td').forEach((cell) => {
+          const rect = cell.getBoundingClientRect();
+          const cs = getComputedStyle(cell);
+          colWidths[colIdx] = Math.max(colWidths[colIdx] ?? 0, rect.width);
+          cells.push({
+            row: rowIdx,
+            col: colIdx,
+            text: cell.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+            isHeader: cell.closest('thead') !== null,
+            highlighted: cell.classList.contains('mat-hit'),
+            fontSize: parseFloat(cs.fontSize),
+            color: cs.color,
+            weight: cs.fontWeight,
+            align: cs.textAlign,
+            transform: cs.textTransform,
+          });
+          colIdx += (cell as HTMLTableCellElement).colSpan || 1;
+        });
+      });
+      const cols = cells.reduce((max, cell) => Math.max(max, cell.col + 1), 0);
+      return { rows: rows.length, cols, cells, colWidths, rowHeights };
+    };
+
+    const collectMeta = (el: Element): Record<string, unknown> | undefined => {
+      const meta: Record<string, unknown> = {};
+      if (el.tagName === 'TABLE') {
+        Object.assign(meta, collectTable(el));
+      }
+      if (
+        el.matches('.quad,.guard-grid,.score-row,.gap-map,.process-flow,.roadmap-grid,.stat-cols,.benefit-cols,.next-cols,.calc')
+      ) {
+        meta.cards = collectCards(el);
+      }
+      if (el.matches('.timeline')) {
+        Object.assign(meta, collectTimeline(el));
+      }
+      if (el.matches('.calc')) {
+        meta.bars = collectCalcBars(el);
+      }
+      return Object.keys(meta).length > 0 ? meta : undefined;
+    };
+
     const specs: Array<{
       id: string;
       rootSelector: string;
+      sourceSelector: string;
       bounds: { x: number; y: number; w: number; h: number };
       classes: string[];
       tagName: string;
       dataName?: string;
+      meta?: Record<string, unknown>;
     }> = [];
+    const seenNodes = new Set<Element>();
 
     for (const sel of sels) {
       const nodes = slide.querySelectorAll(sel);
       nodes.forEach((el, idx) => {
+        if (seenNodes.has(el)) return;
+        seenNodes.add(el);
         const rect = el.getBoundingClientRect();
         if (rect.width < 2 || rect.height < 2) return;
+        const id = `html2pptx-component-${specs.length}`;
+        el.setAttribute('data-html2pptx-component-id', id);
+        const sourceSelector = `[data-html2pptx-component-id="${id}"]`;
         specs.push({
           id: `${sel}-${idx}`,
-          rootSelector: sel,
-          bounds: {
-            x: rect.left - stageRect.left,
-            y: rect.top - stageRect.top,
-            w: rect.width,
-            h: rect.height,
-          },
+          rootSelector: sourceSelector,
+          sourceSelector,
+          bounds: relBounds(rect),
           classes: Array.from(el.classList),
           tagName: el.tagName,
           dataName,
+          meta: collectMeta(el),
         });
       });
     }

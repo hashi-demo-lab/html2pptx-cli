@@ -30,6 +30,10 @@ export interface Layer {
   tagName: string;
   /** Debug path (e.g. section.card:nth-child(2)) */
   path: string;
+  /** Exact DOM selector for the element that produced this layer, when available. */
+  sourceSelector?: string;
+  /** Pseudo-element represented by this layer. */
+  pseudo?: '::before' | '::after';
 }
 
 /** Minimum layer dimension (px) to emit. */
