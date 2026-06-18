@@ -58,6 +58,20 @@ describe('pptx-to-png renderer', () => {
     }
   });
 
+  it('rejects disallowed HTML2PPTX_SOFFICE override paths', async () => {
+    const prev = process.env.HTML2PPTX_SOFFICE;
+    process.env.HTML2PPTX_SOFFICE = '/tmp/evil-binary';
+    try {
+      await expect(renderPptxToPngs('/any.pptx', tmpDir)).rejects.toThrow(/not an allowed/);
+    } finally {
+      if (prev === undefined) {
+        delete process.env.HTML2PPTX_SOFFICE;
+      } else {
+        process.env.HTML2PPTX_SOFFICE = prev;
+      }
+    }
+  });
+
   it.skipIf(!rendererAvailable)('renders a 1-slide PPTX to PNG at ~1280×720', async () => {
     const pptxPath = await makeOneSlidePptx(tmpDir);
     const pngPaths = await renderPptxToPngs(pptxPath, tmpDir);

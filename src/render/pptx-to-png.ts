@@ -22,33 +22,69 @@ const SOFFICE_CANDIDATES = [
 
 const GS_CANDIDATES = ['gs', 'gswin64c', '/usr/bin/gs', '/usr/local/bin/gs'];
 
-async function isExecutable(filePath: string): Promise<boolean> {
+const ALLOWED_OVERRIDE_PATHS = new Set([...SOFFICE_CANDIDATES, ...GS_CANDIDATES]);
+
+type ExecutableStatus = 'ok' | 'missing' | 'failed';
+
+function isEnoent(err: unknown): boolean {
+  return (err as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
+async function checkExecutable(filePath: string): Promise<ExecutableStatus> {
   try {
     await fs.access(filePath);
+  } catch (err) {
+    return isEnoent(err) ? 'missing' : 'failed';
+  }
+
+  try {
     await execFileAsync(filePath, ['--version'], { timeout: 10_000 });
-    return true;
-  } catch {
-    return false;
+    return 'ok';
+  } catch (err) {
+    return isEnoent(err) ? 'missing' : 'failed';
   }
 }
 
-async function resolveFromCandidates(envVar: string, candidates: string[]): Promise<string | null> {
+function isAllowedOverride(filePath: string): boolean {
+  if (ALLOWED_OVERRIDE_PATHS.has(filePath)) return true;
+  // Allow overrides that match a known candidate basename on an absolute path
+  const base = path.basename(filePath);
+  return [...SOFFICE_CANDIDATES, ...GS_CANDIDATES].some(
+    (c) => !c.includes('/') && c === base,
+  );
+}
+
+async function resolveFromCandidates(
+  envVar: string,
+  candidates: string[],
+  toolName: string,
+): Promise<string | null> {
   const override = process.env[envVar];
   if (override) {
-    return (await isExecutable(override)) ? override : null;
+    if (!isAllowedOverride(override)) {
+      throw new Error(
+        `${envVar}="${override}" is not an allowed ${toolName} path. Use a standard install location or PATH name.`,
+      );
+    }
+    const status = await checkExecutable(override);
+    if (status === 'ok') return override;
+    if (status === 'missing') return null;
+    throw new Error(`${toolName} at ${override} (from ${envVar}) failed --version check`);
   }
 
   for (const candidate of candidates) {
     if (candidate.includes('/')) {
-      if (await isExecutable(candidate)) return candidate;
+      if ((await checkExecutable(candidate)) === 'ok') return candidate;
       continue;
     }
     try {
       const { stdout } = await execFileAsync('which', [candidate], { timeout: 5_000 });
       const resolved = stdout.trim().split('\n')[0];
-      if (resolved && (await isExecutable(resolved))) return resolved;
-    } catch {
-      // not on PATH
+      if (resolved && (await checkExecutable(resolved)) === 'ok') return resolved;
+    } catch (err) {
+      if (!isEnoent(err)) {
+        console.debug(`which ${candidate} failed: ${(err as Error).message}`);
+      }
     }
   }
 
@@ -56,11 +92,11 @@ async function resolveFromCandidates(envVar: string, candidates: string[]): Prom
 }
 
 async function resolveSoffice(): Promise<string | null> {
-  return resolveFromCandidates(SOFFICE_ENV, SOFFICE_CANDIDATES);
+  return resolveFromCandidates(SOFFICE_ENV, SOFFICE_CANDIDATES, 'LibreOffice (soffice)');
 }
 
 async function resolveGs(): Promise<string | null> {
-  return resolveFromCandidates(GS_ENV, GS_CANDIDATES);
+  return resolveFromCandidates(GS_ENV, GS_CANDIDATES, 'Ghostscript (gs)');
 }
 
 /** Whether LibreOffice and Ghostscript are available for PPTX rendering. */
@@ -86,9 +122,16 @@ async function assertRendererAvailable(): Promise<{ soffice: string; gs: string 
 
 async function convertPptxToPdf(soffice: string, pptxPath: string, workDir: string): Promise<string> {
   const resolvedPptx = path.resolve(pptxPath);
-  await execFileAsync(soffice, ['--headless', '--convert-to', 'pdf', '--outdir', workDir, resolvedPptx], {
-    timeout: 120_000,
-  });
+  try {
+    await execFileAsync(soffice, ['--headless', '--convert-to', 'pdf', '--outdir', workDir, resolvedPptx], {
+      timeout: 120_000,
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `LibreOffice failed converting ${resolvedPptx} to PDF (${soffice}): ${detail}. ${SOFFICE_HINT}`,
+    );
+  }
 
   const base = path.basename(resolvedPptx, path.extname(resolvedPptx));
   const pdfPath = path.join(workDir, `${base}.pdf`);
@@ -102,11 +145,18 @@ async function convertPptxToPdf(soffice: string, pptxPath: string, workDir: stri
 
 async function convertPdfToPngs(gs: string, pdfPath: string, workDir: string, prefix: string): Promise<string[]> {
   const outPattern = path.join(workDir, `${prefix}-%d.png`);
-  await execFileAsync(
-    gs,
-    ['-dNOPAUSE', '-dBATCH', '-sDEVICE=pngalpha', '-r96', `-sOutputFile=${outPattern}`, pdfPath],
-    { timeout: 120_000 },
-  );
+  try {
+    await execFileAsync(
+      gs,
+      ['-dNOPAUSE', '-dBATCH', '-sDEVICE=pngalpha', '-r96', `-sOutputFile=${outPattern}`, pdfPath],
+      { timeout: 120_000 },
+    );
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Ghostscript failed rendering ${pdfPath} to PNG (${gs}): ${detail}. ${GS_HINT}`,
+    );
+  }
 
   const entries = await fs.readdir(workDir);
   const pngs = entries

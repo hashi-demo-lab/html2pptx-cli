@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { PNG } from 'pngjs';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../coords.js';
 
 export interface ClipBounds {
@@ -51,9 +52,20 @@ export async function screenshotStage(page: Page): Promise<Buffer> {
   return stage.screenshot({ type: 'png' });
 }
 
+function cropPngBuffer(src: Buffer, x: number, y: number, width: number, height: number): Buffer {
+  const png = PNG.sync.read(src);
+  const cropped = new PNG({ width, height });
+  for (let row = 0; row < height; row += 1) {
+    const srcStart = ((y + row) * png.width + x) * 4;
+    const dstStart = row * width * 4;
+    png.data.copy(cropped.data, dstStart, srcStart, srcStart + width * 4);
+  }
+  return PNG.sync.write(cropped);
+}
+
 /**
  * Capture a clip region relative to #stage.
- * When scale > 1, applies CSS scale to #stage (adapted from Pickles SETUP).
+ * Uses a full-stage screenshot plus crop for reliable bounds handling.
  */
 export async function screenshotClip(
   page: Page,
@@ -77,19 +89,38 @@ export async function screenshotClip(
       await applyStageScale(page, scale);
     }
 
-    const stageBox = await page.locator('#stage').boundingBox();
-    if (!stageBox) {
-      throw new Error('#stage bounding box unavailable');
+    const x = Math.max(0, Math.min(Math.round(bounds.x), STAGE_WIDTH_PX - 1));
+    const y = Math.max(0, Math.min(Math.round(bounds.y), STAGE_HEIGHT_PX - 1));
+    const width = Math.min(Math.round(bounds.width), STAGE_WIDTH_PX - x);
+    const height = Math.min(Math.round(bounds.height), STAGE_HEIGHT_PX - y);
+    if (width < 1 || height < 1) {
+      throw new Error(
+        `Invalid clip bounds ${JSON.stringify(bounds)} for ${STAGE_WIDTH_PX}×${STAGE_HEIGHT_PX} stage`,
+      );
     }
 
-    const clip = {
-      x: stageBox.x + bounds.x * scale,
-      y: stageBox.y + bounds.y * scale,
-      width: bounds.width * scale,
-      height: bounds.height * scale,
-    };
+    const full = await screenshotStage(page);
+    const cropped = cropPngBuffer(full, x, y, width, height);
 
-    return page.screenshot({ type: 'png', clip });
+    if (scale === 1) {
+      return cropped;
+    }
+
+    const src = PNG.sync.read(cropped);
+    const scaled = new PNG({ width: width * scale, height: height * scale });
+    for (let dy = 0; dy < scaled.height; dy += 1) {
+      for (let dx = 0; dx < scaled.width; dx += 1) {
+        const sx = Math.min(src.width - 1, Math.floor(dx / scale));
+        const sy = Math.min(src.height - 1, Math.floor(dy / scale));
+        const srcIdx = (sy * src.width + sx) * 4;
+        const dstIdx = (dy * scaled.width + dx) * 4;
+        scaled.data[dstIdx] = src.data[srcIdx];
+        scaled.data[dstIdx + 1] = src.data[srcIdx + 1];
+        scaled.data[dstIdx + 2] = src.data[srcIdx + 2];
+        scaled.data[dstIdx + 3] = src.data[srcIdx + 3];
+      }
+    }
+    return PNG.sync.write(scaled);
   } finally {
     if (previousScale) {
       await page.evaluate((prev) => {

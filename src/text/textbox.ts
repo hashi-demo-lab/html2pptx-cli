@@ -1,6 +1,7 @@
 import { pxToFontSz } from '../coords.js';
 import { boundsFromPx, SpTreeBuilder, type TextBoxOptions } from '../pptx/sp-tree.js';
 import { MIN_TEXT_ALPHA, type MeasureResult, type TextRun } from './measure.js';
+import { partitionTableRuns } from './table-text.js';
 
 export interface ParsedCssColor {
   r: number;
@@ -50,7 +51,8 @@ export function textRunToOptions(run: TextRun): TextBoxOptions {
 
 /** Map measured runs to deferred p:sp txBox entries on the slide builder. */
 export function appendTextRuns(builder: SpTreeBuilder, result: MeasureResult): void {
-  for (const run of result.runs) {
+  const { freestanding } = partitionTableRuns(result.runs);
+  for (const run of freestanding) {
     if (!isExportableRun(run)) continue;
     builder.appendTextBox(boundsFromPx(run.x, run.y, run.w, run.h), textRunToOptions(run));
   }

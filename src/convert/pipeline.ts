@@ -17,6 +17,7 @@ import { injectKnownContent } from '../text/content-inject.js';
 import { DeckContractError, validateDeckContract } from '../validate/deck-contract.js';
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { ConvertOptions } from '../cli/convert-command.js';
+import { isRendererAvailable } from '../render/pptx-to-png.js';
 
 export interface ConvertPipelineOptions extends ConvertOptions {
   onProgress?: (message: string) => void;
@@ -85,6 +86,7 @@ export async function runConvertPipeline(
 
   try {
     await session.launch();
+    await session.setupFileSandbox(contract.inputDir);
 
     for (let slideNumber = 1; slideNumber <= contract.slideCount; slideNumber++) {
       log(`Slide ${slideNumber}/${contract.slideCount}`);
@@ -119,11 +121,27 @@ export async function runConvertPipeline(
   }
 
   if (!options.keep) {
-    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(workDir, { recursive: true, force: true }).catch((err) => {
+      console.debug(`convert: cleanup failed for ${workDir}: ${(err as Error).message}`);
+    });
   }
 
   if (options.check) {
     const maxDiffPixelRatio = Number.parseFloat(options.threshold ?? '0.01');
+    if (Number.isNaN(maxDiffPixelRatio) || maxDiffPixelRatio < 0) {
+      console.error('convert: invalid --threshold value (expected non-negative number)');
+      return EXIT_CODES.CONTRACT;
+    }
+
+    if (!(await isRendererAvailable())) {
+      console.error(
+        'convert --check: PPTX renderer unavailable. Install LibreOffice (soffice) and Ghostscript (gs).',
+      );
+      console.error('  macOS: brew install --cask libreoffice && brew install ghostscript');
+      console.error('  Linux: apt install libreoffice ghostscript');
+      return EXIT_CODES.BROWSER;
+    }
+
     try {
       const report = await runFullSlideDiff(
         { htmlPath: contract.htmlPath, pptxPath: outputPath },
@@ -137,7 +155,12 @@ export async function runConvertPipeline(
         return EXIT_CODES.DIFF;
       }
     } catch (err) {
-      console.error(`convert --check failed: ${(err as Error).message}`);
+      const message = err instanceof Error ? err.message : String(err);
+      if (/LibreOffice|soffice|Ghostscript|\bgs\b/i.test(message)) {
+        console.error(`convert --check failed: ${message}`);
+        return EXIT_CODES.BROWSER;
+      }
+      console.error(`convert --check failed: ${message}`);
       return EXIT_CODES.DIFF;
     }
   }

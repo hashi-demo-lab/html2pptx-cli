@@ -3,6 +3,8 @@ import { MIN_LAYER_SIZE_PX, type Layer, type LayerBounds, type LayerStyles, type
 
 export interface DecomposeOptions {
   minSize?: number;
+  /** Skip generic layers inside matched component subtrees (handled by component mappers). */
+  excludeUnderSelectors?: string[];
 }
 
 interface RawLayer {
@@ -18,8 +20,9 @@ interface RawLayer {
 /** Walk `.slide.current` DOM and emit visual layers back→front. */
 export async function decomposeLayers(page: Page, options: DecomposeOptions = {}): Promise<Layer[]> {
   const minSize = options.minSize ?? MIN_LAYER_SIZE_PX;
+  const excludeUnderSelectors = options.excludeUnderSelectors ?? [];
 
-  const raw = await page.evaluate((minPx) => {
+  const raw = await page.evaluate(({ minPx, excludeSels }) => {
     const stage = document.getElementById('stage');
     if (!stage) throw new Error('#stage not found');
     const stageRect = stage.getBoundingClientRect();
@@ -112,18 +115,17 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
       return 'complex';
     };
 
-    const mergeStyles = (base: LayerStyles, extra: LayerStyles): LayerStyles => ({
-      backgroundColor: hasVisualFill(extra) && !extra.backgroundImage.includes('gradient')
-        ? extra.backgroundColor
-        : base.backgroundColor,
-      backgroundImage: extra.backgroundImage !== 'none' ? extra.backgroundImage : base.backgroundImage,
-      borderTopLeftRadius: extra.borderTopLeftRadius !== '0px' ? extra.borderTopLeftRadius : base.borderTopLeftRadius,
-      borderTopRightRadius: extra.borderTopRightRadius !== '0px' ? extra.borderTopRightRadius : base.borderTopRightRadius,
-      borderBottomLeftRadius: extra.borderBottomLeftRadius !== '0px' ? extra.borderBottomLeftRadius : base.borderBottomLeftRadius,
-      borderBottomRightRadius: extra.borderBottomRightRadius !== '0px' ? extra.borderBottomRightRadius : base.borderBottomRightRadius,
-      boxShadow: extra.boxShadow !== 'none' ? extra.boxShadow : base.boxShadow,
-      opacity: Math.min(base.opacity, extra.opacity),
-    });
+    const componentRoots = new Set<Element>();
+    for (const sel of excludeSels) {
+      root.querySelectorAll(sel).forEach((el) => componentRoots.add(el));
+    }
+
+    const isInsideComponent = (el: Element): boolean => {
+      for (const compRoot of componentRoots) {
+        if (compRoot === el || compRoot.contains(el)) return true;
+      }
+      return false;
+    };
 
     const cssPath = (el: Element): string => {
       const parts: string[] = [];
@@ -144,38 +146,18 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
     const layers: RawLayer[] = [];
     let paintOrder = 0;
 
-    const considerElement = (el: Element, pseudo?: '::before' | '::after'): void => {
-      if (!pseudo && isLeafTextElement(el)) return;
-
-      const styles = readStyles(el, pseudo);
-      if (!styles) return;
-      if (!hasVisualFill(styles) && !hasVisualShadow(styles)) return;
-
-      const rect = pseudo
-        ? (() => {
-            const r = el.getBoundingClientRect();
-            return r;
-          })()
-        : el.getBoundingClientRect();
-
+    const emitLayer = (
+      el: Element,
+      styles: LayerStyles,
+      pseudo?: '::before' | '::after',
+    ): void => {
+      const rect = el.getBoundingClientRect();
       const width = rect.width;
       const height = rect.height;
       if (width < minPx || height < minPx) return;
 
       const cs = pseudo ? getComputedStyle(el, pseudo) : getComputedStyle(el);
       const zIndex = cs.zIndex === 'auto' ? 0 : parseInt(cs.zIndex, 10) || 0;
-
-      let merged = styles;
-      if (!pseudo) {
-        const before = readStyles(el, '::before');
-        const after = readStyles(el, '::after');
-        if (before && (hasVisualFill(before) || hasVisualShadow(before))) {
-          merged = mergeStyles(merged, before);
-        }
-        if (after && (hasVisualFill(after) || hasVisualShadow(after))) {
-          merged = mergeStyles(merged, after);
-        }
-      }
 
       layers.push({
         bounds: {
@@ -186,11 +168,28 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
         },
         zIndex,
         paintOrder: paintOrder++,
-        typeHint: classifyType(merged),
-        styles: merged,
+        typeHint: classifyType(styles),
+        styles,
         tagName: pseudo ? `${el.tagName.toLowerCase()}${pseudo}` : el.tagName.toLowerCase(),
         path: pseudo ? `${cssPath(el)}${pseudo}` : cssPath(el),
       });
+    };
+
+    const considerElement = (el: Element): void => {
+      if (isInsideComponent(el)) return;
+      if (isLeafTextElement(el)) return;
+
+      const baseStyles = readStyles(el);
+      if (baseStyles && (hasVisualFill(baseStyles) || hasVisualShadow(baseStyles))) {
+        emitLayer(el, baseStyles);
+      }
+
+      for (const pseudo of ['::before', '::after'] as const) {
+        const pseudoStyles = readStyles(el, pseudo);
+        if (pseudoStyles && (hasVisualFill(pseudoStyles) || hasVisualShadow(pseudoStyles))) {
+          emitLayer(el, pseudoStyles, pseudo);
+        }
+      }
     };
 
     root.querySelectorAll('*').forEach((el) => {
@@ -198,7 +197,9 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
     });
 
     // Slide root itself may carry background
-    considerElement(root);
+    if (!isInsideComponent(root)) {
+      considerElement(root);
+    }
 
     layers.sort((a, b) => {
       if (a.zIndex !== b.zIndex) return a.zIndex - b.zIndex;
@@ -206,7 +207,7 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
     });
 
     return layers;
-  }, minSize);
+  }, { minPx: minSize, excludeSels: excludeUnderSelectors });
 
   return raw.map((layer, index) => ({
     id: index,

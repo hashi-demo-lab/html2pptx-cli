@@ -41,4 +41,12 @@ describe('per-layer diff', () => {
     expect(png.width).toBe(200);
     expect(png.height).toBe(120);
   });
+
+  it('fails closed when reference and candidate dimensions differ', () => {
+    const a = solidPng(100, 80, [255, 0, 0, 255]);
+    const b = solidPng(100, 81, [255, 0, 0, 255]);
+    const result = compareLayerImages(a, b);
+    expect(result.pass).toBe(false);
+    expect(result.diffPixelRatio).toBe(1);
+  });
 });

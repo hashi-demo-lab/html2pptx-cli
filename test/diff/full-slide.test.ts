@@ -38,6 +38,17 @@ describe('full-slide diff helpers', () => {
     expect(countSlidesFromHtml(html)).toBe(names.length);
   });
 
+  it('ignores section.slide elements outside #stage', () => {
+    const html = `<html><body>
+      <section class="slide" data-name="stray"></section>
+      <div id="stage" style="width:1280px;height:720px">
+        <section class="slide" data-name="inside"></section>
+      </div>
+    </body></html>`;
+    const names = parseSlideNamesFromHtml(html);
+    expect(names).toEqual(['inside']);
+  });
+
   it('fails comparison when dimensions differ', () => {
     const a = solidPng(100, 50, 1, 2, 3);
     const b = solidPng(100, 51, 1, 2, 3);

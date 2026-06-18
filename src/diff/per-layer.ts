@@ -40,8 +40,13 @@ export function compareLayerImages(
   const ref = PNG.sync.read(reference);
   const cand = PNG.sync.read(candidate);
 
-  const width = Math.min(ref.width, cand.width);
-  const height = Math.min(ref.height, cand.height);
+  if (ref.width !== cand.width || ref.height !== cand.height) {
+    const totalPixels = Math.max(ref.width * ref.height, cand.width * cand.height);
+    return { pass: false, diffPixels: totalPixels, totalPixels, diffPixelRatio: 1 };
+  }
+
+  const width = ref.width;
+  const height = ref.height;
   if (width === 0 || height === 0) {
     return { pass: false, diffPixels: 0, totalPixels: 0, diffPixelRatio: 1 };
   }
@@ -128,7 +133,7 @@ export async function diffNativeFragment(
   const timeoutMs = options.timeoutMs ?? 60_000;
 
   if (!(await isRendererAvailable())) {
-    return { pass: true, diffPixels: 0, totalPixels: 0, diffPixelRatio: 0 };
+    return { pass: false, diffPixels: 0, totalPixels: 0, diffPixelRatio: 1 };
   }
 
   const run = async (): Promise<PerLayerDiffResult> => {

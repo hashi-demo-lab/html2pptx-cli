@@ -42,4 +42,44 @@ describe('deck contract', () => {
     );
     await expect(validateDeckContract(file)).rejects.toThrow(/no .slide sections/);
   });
+
+  it('rejects asset refs that escape the deck directory', async () => {
+    const file = await writeFixture(
+      'escape.html',
+      `<html><head><link rel="stylesheet" href="../outside.css"></head>
+       <body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/escapes deck directory/);
+  });
+
+  it('rejects absolute asset references', async () => {
+    const file = await writeFixture(
+      'abs-ref.html',
+      `<html><body><div id="stage" style="width:1280px;height:720px">
+        <section class="slide"></section>
+        <script src="/etc/passwd"></script>
+      </div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/must be relative/);
+  });
+
+  it('rejects symlinked assets pointing outside inputDir', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'deck-contract-'));
+    tmpDirs.push(dir);
+    const outside = path.join(os.tmpdir(), `outside-${Date.now()}.txt`);
+    await fs.writeFile(outside, 'secret');
+    const linkTarget = path.join(dir, 'escape.txt');
+    await fs.symlink(outside, linkTarget);
+    const file = path.join(dir, 'symlink.html');
+    await fs.writeFile(
+      file,
+      `<html><body><div id="stage" style="width:1280px;height:720px">
+        <section class="slide"></section>
+        <img src="escape.txt" />
+      </div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/escapes deck directory/);
+    await fs.unlink(linkTarget);
+    await fs.rm(outside, { force: true });
+  });
 });

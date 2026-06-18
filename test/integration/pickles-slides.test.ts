@@ -15,17 +15,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureDir = path.resolve(here, '../../fixtures/pickles');
 const fixtureHtml = path.join(fixtureDir, 'index.html');
 
-const ASSEMBLE_PATH = path.resolve(here, '../../src/compositor/assemble.ts');
-
-async function isCompositorWired(): Promise<boolean> {
-  try {
-    await import('../../src/compositor/assemble.js');
-    return true;
-  } catch {
-    return fs.existsSync(ASSEMBLE_PATH);
-  }
-}
-
 /** Discover catalog components on the active slide via Playwright. */
 async function discoverComponents(session: BrowserSession): Promise<ComponentSpec[]> {
   return session.page.evaluate(() => {
@@ -91,13 +80,10 @@ async function discoverComponents(session: BrowserSession): Promise<ComponentSpe
 describe('Pickles deck component integration', () => {
   let session: BrowserSession;
   let deckUrl: string;
-  let compositorWired: boolean;
 
   beforeAll(async () => {
     const html = fs.readFileSync(fixtureHtml, 'utf8');
     expect(countSlidesFromHtml(html)).toBe(PICKLES_SLIDE_COUNT);
-
-    compositorWired = await isCompositorWired();
 
     session = new BrowserSession();
     await session.launch();
@@ -134,15 +120,12 @@ describe('Pickles deck component integration', () => {
     expect(totalMapped).toBeGreaterThan(0);
   });
 
-  it.skipIf(!compositorWired)('converts full 27-slide deck without throw', async () => {
-    const { assembleDeck } = await import('../../src/compositor/assemble.js');
+  it('converts full 27-slide deck via pipeline', async () => {
+    const { runConvertPipeline } = await import('../../src/convert/pipeline.js');
     const outPath = path.join(fixtureDir, '..', '..', 'tmp-pickles-integration.pptx');
-    await expect(
-      assembleDeck({
-        htmlPath: fixtureHtml,
-        outputPath: outPath,
-        fixtureDir,
-      }),
-    ).resolves.toBeDefined();
-  });
+    const code = await runConvertPipeline(fixtureHtml, { output: outPath });
+    expect(code).toBe(0);
+    expect(fs.existsSync(outPath)).toBe(true);
+    fs.rmSync(outPath, { force: true });
+  }, 180_000);
 });

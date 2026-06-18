@@ -43,7 +43,7 @@ export async function navigateToSlide(
   const current = page.url();
 
   if (!current.startsWith(baseUrl)) {
-    await page.goto(`${baseUrl}${hash}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${baseUrl}${hash}`, { waitUntil: 'domcontentloaded', timeout: 15_000 });
   } else if (!current.endsWith(hash)) {
     await Promise.all([
       waitForCurrentSlide(page, slideNumber),

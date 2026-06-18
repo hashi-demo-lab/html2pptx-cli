@@ -5,6 +5,8 @@ import type { Page } from 'playwright';
 import type { PmlPart } from 'openxmlsdkts';
 import type { XElement } from 'openxmlsdkts';
 import { applyTextExclusion } from '../browser/text-exclusion.js';
+import { discoverComponents, selectorsForSpecs } from './component-discovery.js';
+import { mapComponent, matchComponent, type ComponentSpec } from './component-registry.js';
 import { decomposeLayers } from './decompose.js';
 import type { Layer, LayerTypeHint } from './layer.js';
 import { tryLinearGradientMapper } from './native-mappers/linear-gradient.js';
@@ -13,8 +15,9 @@ import { applyOuterShadow } from './native-mappers/shadow.js';
 import { captureLayerRaster } from './raster.js';
 import { boundsFromPx, type SpTreeBuilder } from '../pptx/sp-tree.js';
 import { diffNativeFragment, type PerLayerDiffOptions } from '../diff/per-layer.js';
-import { measureSlideText, type MeasureResult } from '../text/measure.js';
+import { measureSlideText, type MeasureResult, type TextRun } from '../text/measure.js';
 import { appendTextRuns } from '../text/textbox.js';
+import { isTableCellRun } from '../text/table-text.js';
 
 export interface LayerDecision {
   layerId: number;
@@ -48,6 +51,147 @@ function tryBuildNativeFragment(layer: Layer, shapeId: number): XElement | null 
   return shape;
 }
 
+function runsWithinBounds(runs: TextRun[], bounds: ComponentSpec['bounds']): TextRun[] {
+  return runs.filter(
+    (run) =>
+      run.x >= bounds.x - 1
+      && run.y >= bounds.y - 1
+      && run.x + run.w <= bounds.x + bounds.w + 1
+      && run.y + run.h <= bounds.y + bounds.h + 1,
+  );
+}
+
+function enrichComponentSpec(spec: ComponentSpec, measureResult: MeasureResult): ComponentSpec {
+  const entry = matchComponent(spec);
+  if (!entry || entry.tagName !== 'TABLE') return spec;
+  const runs = runsWithinBounds(measureResult.runs, spec.bounds).filter(isTableCellRun);
+  if (runs.length === 0) return spec;
+  return { ...spec, meta: { ...spec.meta, runs } };
+}
+
+function specToLayer(spec: ComponentSpec, id: number): Layer {
+  return {
+    id,
+    bounds: {
+      x: spec.bounds.x,
+      y: spec.bounds.y,
+      width: spec.bounds.w,
+      height: spec.bounds.h,
+    },
+    zIndex: 0,
+    typeHint: 'solid-rect',
+    styles: {
+      backgroundColor: 'transparent',
+      backgroundImage: 'none',
+      borderTopLeftRadius: '0px',
+      borderTopRightRadius: '0px',
+      borderBottomLeftRadius: '0px',
+      borderBottomRightRadius: '0px',
+      boxShadow: 'none',
+      opacity: 1,
+    },
+    tagName: spec.tagName.toLowerCase(),
+    path: spec.rootSelector,
+  };
+}
+
+async function applyComponentTextExclusions(page: Page, selectors: string[]): Promise<void> {
+  if (selectors.length === 0) return;
+  await page.evaluate((sels) => {
+    for (const sel of sels) {
+      document.querySelectorAll(sel).forEach((el) => {
+        (el as HTMLElement).style.visibility = 'hidden';
+      });
+    }
+  }, selectors);
+}
+
+async function processComponent(
+  page: Page,
+  spec: ComponentSpec,
+  builder: SpTreeBuilder,
+  measureResult: MeasureResult,
+  workDir: string,
+  options: ConvertSlideOptions,
+  decisions: LayerDecision[],
+  layerId: number,
+): Promise<void> {
+  const entry = matchComponent(spec);
+  if (!entry) return;
+
+  const shapeIdStart = builder.getIdAllocator().allocate();
+  const result = mapComponent(enrichComponentSpec(spec, measureResult), shapeIdStart);
+  const idsUsed = result.nextShapeId - shapeIdStart;
+  for (let i = 1; i < idsUsed; i += 1) {
+    builder.getIdAllocator().allocate();
+  }
+
+  const syntheticLayer = specToLayer(spec, layerId);
+  let useNative = result.shapes.length > 0 && !result.preferRasterFallback;
+  let diffPixelRatio: number | undefined;
+
+  if (useNative && result.shapes.length === 1) {
+    const diff = await diffNativeFragment(
+      page,
+      syntheticLayer,
+      result.shapes[0],
+      path.join(workDir, `component-${layerId}`),
+      options,
+    );
+    if (diff.timedOut) {
+      console.warn(`Per-layer diff timed out for component ${spec.rootSelector}; using raster fallback`);
+    }
+    useNative = diff.pass;
+    diffPixelRatio = diff.diffPixelRatio;
+  }
+
+  if (useNative) {
+    for (const shape of result.shapes) {
+      builder.appendShape(shape);
+    }
+    const decision: LayerDecision = {
+      layerId,
+      typeHint: 'solid-rect',
+      path: spec.rootSelector,
+      outcome: 'native',
+      reason: result.shapes.length > 1 ? 'multi-shape component' : undefined,
+      diffPixelRatio,
+    };
+    decisions.push(decision);
+    options.onLayerDecision?.(decision);
+  }
+
+  if (!useNative || result.rasterizeSubtree) {
+    if (result.textExclusions?.length) {
+      await applyComponentTextExclusions(page, result.textExclusions);
+    }
+    const decision: LayerDecision = {
+      layerId,
+      typeHint: 'complex',
+      path: spec.rootSelector,
+      outcome: 'raster',
+      reason: !useNative
+        ? (result.shapes.length === 0 ? 'no native mapper output' : 'diff mismatch')
+        : 'hybrid raster subtree',
+      diffPixelRatio: useNative ? undefined : diffPixelRatio,
+    };
+    decisions.push(decision);
+    options.onLayerDecision?.(decision);
+    try {
+      const png = await captureLayerRaster(page, syntheticLayer, measureResult);
+      await builder.appendPicture(
+        png,
+        boundsFromPx(spec.bounds.x, spec.bounds.y, spec.bounds.w, spec.bounds.h),
+        `Component ${spec.rootSelector}`,
+      );
+    } catch (err) {
+      console.warn(
+        `Component raster capture skipped for ${spec.rootSelector}: ${(err as Error).message}`,
+      );
+    }
+  }
+}
+
 /**
  * Decompose visual layers on the current slide, diff-gate native mappers, raster fallback, then text.
  */
@@ -60,9 +204,28 @@ export async function convertSlide(
   const measureResult = await measureSlideText(page);
   await applyTextExclusion(page, measureResult);
 
-  const layers = await decomposeLayers(page);
   const workDir = options.workDir ?? await fs.mkdtemp(path.join(os.tmpdir(), 'html2pptx-layer-'));
   const decisions: LayerDecision[] = [];
+
+  const componentSpecs = await discoverComponents(page);
+  const excludeSelectors = selectorsForSpecs(componentSpecs);
+
+  let componentLayerId = 10_000;
+  for (const spec of componentSpecs) {
+    if (!matchComponent(spec)) continue;
+    await processComponent(
+      page,
+      spec,
+      builder,
+      measureResult,
+      workDir,
+      options,
+      decisions,
+      componentLayerId++,
+    );
+  }
+
+  const layers = await decomposeLayers(page, { excludeUnderSelectors: excludeSelectors });
 
   for (const layer of layers) {
     if (layer.typeHint === 'complex') {

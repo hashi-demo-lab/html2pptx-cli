@@ -1,5 +1,6 @@
 import { runConvertPipeline } from '../convert/pipeline.js';
 import { EXIT_CODES } from './exit-codes.js';
+import { isBrowserError } from './errors.js';
 
 export interface ConvertOptions {
   output?: string;
@@ -17,6 +18,9 @@ export async function runConvertCommand(
     return await runConvertPipeline(input, options);
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
+    if (isBrowserError(err)) {
+      return EXIT_CODES.BROWSER;
+    }
     return EXIT_CODES.CONVERSION;
   }
 }

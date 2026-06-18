@@ -79,12 +79,28 @@ async function validateAssetRefs($: cheerio.CheerioAPI, inputDir: string): Promi
     }
   });
 
+  const inputRoot = await fs.realpath(path.resolve(inputDir));
+
   for (const ref of refs) {
-    const assetPath = path.resolve(inputDir, ref);
+    if (path.isAbsolute(ref)) {
+      throw new DeckContractError(`Deck contract violation: asset reference must be relative: "${ref}"`);
+    }
+    const normalized = path.normalize(ref);
+    if (normalized.startsWith('..') || normalized.includes(`${path.sep}..`)) {
+      throw new DeckContractError(`Deck contract violation: asset reference escapes deck directory: "${ref}"`);
+    }
+
+    const assetPath = path.resolve(inputRoot, ref);
+    let canonicalAsset: string;
     try {
-      await fs.access(assetPath);
+      canonicalAsset = await fs.realpath(assetPath);
     } catch {
       throw new DeckContractError(`Deck contract violation: broken asset reference "${ref}"`);
+    }
+
+    const relative = path.relative(inputRoot, canonicalAsset);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) {
+      throw new DeckContractError(`Deck contract violation: asset reference escapes deck directory: "${ref}"`);
     }
   }
 }

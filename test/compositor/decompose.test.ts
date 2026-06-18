@@ -95,3 +95,66 @@ describe('decomposeLayers', () => {
     }
   });
 });
+
+const PSEUDO_DECK_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  #stage { width: 1280px; height: 720px; position: relative; background: #fff; }
+  .slide { position: absolute; inset: 0; visibility: hidden; }
+  .slide.current { visibility: visible; }
+  .timeline-axis {
+    position: absolute;
+    left: 100px;
+    top: 200px;
+    width: 400px;
+    height: 4px;
+    background: transparent;
+  }
+  .timeline-axis::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgb(15, 98, 254) 0%, rgb(166, 200, 255) 100%);
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <section class="slide current">
+    <div class="timeline-axis"></div>
+  </section>
+</div>
+</body>
+</html>`;
+
+describe('decomposeLayers pseudo elements', () => {
+  let session: BrowserSession;
+  let tmpDir: string;
+
+  beforeAll(async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'html2pptx-pseudo-'));
+    const htmlPath = path.join(tmpDir, 'pseudo.html');
+    fs.writeFileSync(htmlPath, PSEUDO_DECK_HTML);
+
+    session = new BrowserSession();
+    await session.launch();
+    const deckUrl = session.resolveDeckUrl('pseudo.html', tmpDir);
+    await session.page.goto(deckUrl, { waitUntil: 'domcontentloaded' });
+  });
+
+  afterAll(async () => {
+    await session.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('emits ::before layers when parent has no direct fill', async () => {
+    const layers = await decomposeLayers(session.page);
+    const pseudo = layers.find((l) => l.path.endsWith('::before'));
+    expect(pseudo).toBeDefined();
+    expect(pseudo!.typeHint).toBe('linear-gradient');
+    expect(pseudo!.styles.backgroundImage).toContain('linear-gradient');
+  });
+});

@@ -51,13 +51,13 @@ function slugify(name: string): string {
     .slice(0, 48) || 'slide';
 }
 
-/** Parse `data-name` from each `<section class="slide">` in deck HTML */
+/** Parse `data-name` from each `<section class="slide">` inside `#stage` (matches deck contract). */
 export function parseSlideNamesFromHtml(html: string): string[] {
   const $ = cheerio.load(html);
   const names: string[] = [];
-  $('section.slide').each((_, el) => {
+  $('#stage section.slide').each((_, el) => {
     const name = $(el).attr('data-name');
-    names.push(name ?? `slide-${names.length + 1}`);
+    names.push(name ?? '');
   });
   return names;
 }
@@ -112,6 +112,7 @@ async function captureBrowserReferencePngs(htmlPath: string, slideCount: number)
 
   try {
     await session.launch();
+    await session.setupFileSandbox(inputDir);
     const deckUrl = session.resolveDeckUrl(resolvedHtml, inputDir);
     const buffers: Buffer[] = [];
 
@@ -202,7 +203,9 @@ export async function runFullSlideDiff(
   }
 
   if (!keepDir) {
-    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(workDir, { recursive: true, force: true }).catch((err) => {
+      console.debug(`diff: cleanup failed for ${workDir}: ${(err as Error).message}`);
+    });
   }
 
   return buildDiffReport({
