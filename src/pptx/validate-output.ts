@@ -234,6 +234,50 @@ async function scanForInvalidAttributes(filePath: string, entries: Set<string>):
   }
 }
 
+/**
+ * Detect non-canonical namespace serialization: a content XML part declaring the
+ * same namespace URI under two or more prefixes. This is the signature of the
+ * generated-prefix explosion (xmlns:p0…xmlns:p119 on one slide) — valid XML that
+ * the XSD validator and LibreOffice accept, but which makes PowerPoint prompt to
+ * repair. Relationship parts (.rels) are excluded: their lib-generated form is
+ * benign and tolerated by PowerPoint.
+ */
+async function verifyNamespaceHygiene(filePath: string, entries: Set<string>): Promise<ValidatePptxResult> {
+  try {
+    const xmlParts = [...entries]
+      .map((line) => line.trim())
+      .filter((line) => line.endsWith('.xml') && line !== CONTENT_TYPES_PART);
+
+    const declRe = /xmlns(?::([A-Za-z0-9_]+))?=["']([^"']+)["']/g;
+    for (const part of xmlParts) {
+      const content = await readPackagePart(filePath, part);
+      const uriToPrefixes = new Map<string, Set<string>>();
+      for (const match of content.matchAll(declRe)) {
+        const prefix = match[1] ?? '(default)';
+        const uri = match[2];
+        const set = uriToPrefixes.get(uri) ?? new Set<string>();
+        set.add(prefix);
+        uriToPrefixes.set(uri, set);
+      }
+      for (const [uri, prefixes] of uriToPrefixes) {
+        if (prefixes.size >= 2) {
+          return {
+            ok: false,
+            message:
+              `non-canonical namespace serialization in ${part}: ${uri} declared under ` +
+              `${prefixes.size} prefixes — PowerPoint will prompt to repair. ` +
+              'Declare canonical p/a/r prefixes once at the part root.',
+          };
+        }
+      }
+    }
+    return { ok: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, message: `namespace hygiene scan failed: ${message}` };
+  }
+}
+
 function relationshipSourceUri(relsEntry: string): string {
   if (relsEntry === '_rels/.rels') {
     return '/';
@@ -475,6 +519,7 @@ export async function validatePptxOutput(
     () => verifyRequiredParts(entries),
     () => verifyContentTypes(filePath, entries),
     () => scanForInvalidAttributes(filePath, entries),
+    () => verifyNamespaceHygiene(filePath, entries),
     () => verifyRelationshipTargets(filePath, entries),
     () => verifyPresentationSlideIds(filePath),
     () => reopenWithOpenXml(filePath),

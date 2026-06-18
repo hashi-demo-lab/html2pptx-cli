@@ -11,6 +11,7 @@ import {
   XDocument,
   XDeclaration,
   XElement,
+  XNamespace,
 } from 'openxmlsdkts';
 import { relTargetFromSlide, resolveRelationshipTarget, type RelationshipAllocator } from './relationships.js';
 import { XML_ATTR_NAME } from './xml-attrs.js';
@@ -45,6 +46,15 @@ function blankSlideDocument(slideName: string): XDocument {
     new XDeclaration('1.0', 'utf-8', 'yes'),
     new XElement(
       P.sld,
+      // Declare the canonical p/a/r namespace prefixes once at the slide root.
+      // Without these, the serializer invents a fresh prefix per element
+      // (xmlns:p0…xmlns:p119 on a single slide) — valid XML, accepted by the
+      // OOXML validator and LibreOffice, but PowerPoint flags it and prompts for
+      // repair. Declaring them here makes generated slides serialize like the
+      // template's first slide (p:/a:/r:).
+      new XAttribute(XNamespace.xmlns.getName('p'), P.namespace.namespaceName),
+      new XAttribute(XNamespace.xmlns.getName('a'), A.namespace.namespaceName),
+      new XAttribute(XNamespace.xmlns.getName('r'), R.namespace.namespaceName),
       new XElement(P.cSld, new XAttribute(XML_ATTR_NAME, slideName), spTree),
       new XElement(P.clrMapOvr, new XElement(A.masterClrMapping)),
     ),

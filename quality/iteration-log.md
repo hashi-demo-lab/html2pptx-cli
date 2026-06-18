@@ -18,3 +18,5 @@ Re-baselined under new bands: D1 14.26→7.26, score 45.84→38.84, pass@0.5% 0/
 | # | Target | Metric before → after | Score Δ | Accept/Revert |
 |---|--------|----------------------|---------|---------------|
 | 4 | Emit CSS letter-spacing as a:rPr@spc (was dropped; Carbon labels use tracking) | Σ diff-ratio 76.58%→73.60% (23 slides improved, 3 worse ≤0.035%); no band moved | bands tie, Σ ▼2.98% | ACCEPT (Σ-ratio guard) |
+| 5 | (tried) emit browser cell padding as a:tc bodyPr insets (table text vertical drift) | Σ flat 0.00%; insets present (tIns=85725) but LibreOffice ignores a:tc bodyPr insets in native-table layout | 0.0 | REVERT (oracle-bound: correct for real PowerPoint, invisible to LO diff) |
+| 6 | Declare canonical p/a/r namespaces on generated slides (root cause of PowerPoint repair prompt) + verifyNamespaceHygiene validation check + test | slide xmlns decls 120→3; Σ flat (render-neutral); validatePptxOutput now rejects the explosion | gate fix (PowerPoint validity) | ACCEPT |

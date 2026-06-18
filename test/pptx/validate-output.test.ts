@@ -180,6 +180,27 @@ describe('validatePptxOutput', () => {
     expect(result.message).toMatch(/NoNamespace/);
   });
 
+  it('rejects non-canonical namespace serialization (same URI under multiple prefixes)', async () => {
+    const pkg = await openTemplate();
+    const outPath = path.join(tmpDir, 'good-ns.pptx');
+    await writePackage(pkg, outPath);
+
+    const badPath = path.join(tmpDir, 'bad-ns.pptx');
+    await rewriteZip(outPath, badPath, async (extractDir) => {
+      const slide1 = path.join(extractDir, 'ppt/slides/slide1.xml');
+      const content = await fs.readFile(slide1, 'utf8');
+      // Re-declare the presentationml namespace under a second prefix — the
+      // signature of the generated-prefix explosion (xmlns:p0…xmlns:p119) that
+      // passes XSD + LibreOffice yet makes PowerPoint prompt to repair.
+      const pml = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+      await fs.writeFile(slide1, content.replace('<p:sld', `<p:sld xmlns:p2="${pml}"`));
+    });
+
+    const result = await validatePptxOutput(badPath, { xsdValidation: false });
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/namespace|repair/i);
+  });
+
   it('rejects an internal relationship target that does not exist', async () => {
     const pkg = await openTemplate();
     const pres = (await pkg.presentationPart())!;
