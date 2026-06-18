@@ -1,0 +1,97 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { BrowserSession } from '../../src/browser/context.js';
+import { decomposeLayers } from '../../src/compositor/decompose.js';
+
+const DECOMPOSE_DECK_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  #stage { width: 1280px; height: 720px; position: relative; background: #fff; }
+  .slide { position: absolute; inset: 0; visibility: hidden; }
+  .slide.current { visibility: visible; }
+  h1 { font: 600 48px/1.1 sans-serif; color: rgb(22, 22, 22); margin: 120px 64px 0; }
+  .card {
+    position: absolute;
+    left: 200px;
+    top: 300px;
+    width: 320px;
+    height: 160px;
+    border-radius: 8px;
+    background: linear-gradient(180deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%);
+  }
+  .solid {
+    position: absolute;
+    left: 600px;
+    top: 300px;
+    width: 200px;
+    height: 100px;
+    border-radius: 12px;
+    background: rgb(0, 128, 255);
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <section class="slide current">
+    <h1>Title only text</h1>
+    <div class="card"></div>
+    <div class="solid"></div>
+  </section>
+</div>
+</body>
+</html>`;
+
+describe('decomposeLayers', () => {
+  let session: BrowserSession;
+  let tmpDir: string;
+
+  beforeAll(async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'html2pptx-decompose-'));
+    const htmlPath = path.join(tmpDir, 'decompose.html');
+    fs.writeFileSync(htmlPath, DECOMPOSE_DECK_HTML);
+
+    session = new BrowserSession();
+    await session.launch();
+    const deckUrl = session.resolveDeckUrl('decompose.html', tmpDir);
+    await session.page.goto(deckUrl, { waitUntil: 'domcontentloaded' });
+  });
+
+  afterAll(async () => {
+    await session.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('emits visual layers with bounds and type hints, skipping text-only nodes', async () => {
+    const layers = await decomposeLayers(session.page);
+
+    expect(layers.length).toBeGreaterThanOrEqual(2);
+
+    const gradient = layers.find((l) => l.typeHint === 'linear-gradient');
+    expect(gradient).toBeDefined();
+    expect(gradient!.bounds.width).toBeCloseTo(320, 0);
+    expect(gradient!.bounds.height).toBeCloseTo(160, 0);
+    expect(gradient!.bounds.x).toBeCloseTo(200, 0);
+    expect(gradient!.bounds.y).toBeCloseTo(300, 0);
+    expect(gradient!.styles.backgroundImage).toContain('linear-gradient');
+
+    const solid = layers.find((l) => l.typeHint === 'solid-rect');
+    expect(solid).toBeDefined();
+    expect(solid!.bounds.width).toBeCloseTo(200, 0);
+    expect(solid!.styles.backgroundColor).toMatch(/rgb\(0,\s*128,\s*255\)/);
+
+    const textLayer = layers.find((l) => l.tagName === 'h1');
+    expect(textLayer).toBeUndefined();
+  });
+
+  it('orders layers back to front by z-index and paint order', async () => {
+    const layers = await decomposeLayers(session.page);
+    for (let i = 1; i < layers.length; i += 1) {
+      expect(layers[i].id).toBeGreaterThan(layers[i - 1].id);
+    }
+  });
+});
