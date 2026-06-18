@@ -21,6 +21,13 @@ export class DeckContractError extends Error {
   }
 }
 
+export interface DeckContractOptions {
+  /** When true, permit https/http asset references (e.g. web fonts). */
+  allowNetwork?: boolean;
+}
+
+let allowRemoteAssets = false;
+
 const DECK_ALLOWED_TAGS = [
   ...sanitizeHtml.defaults.allowedTags,
   'html',
@@ -205,6 +212,7 @@ interface CssAssetExtract {
 type CssParseContext = 'stylesheet' | 'declarationList';
 
 function assertNotRemoteRef(ref: string, context: string): void {
+  if (allowRemoteAssets) return;
   if (isRemoteAssetRef(ref)) {
     throw new DeckContractError(
       `Deck contract violation: remote asset reference is not allowed (${context}): "${ref}"`,
@@ -213,7 +221,19 @@ function assertNotRemoteRef(ref: string, context: string): void {
 }
 
 /** Parse deck HTML and verify #stage 1280×720 with ≥1 .slide inside #stage. */
-export async function validateDeckContract(htmlPath: string): Promise<DeckContractResult> {
+export async function validateDeckContract(
+  htmlPath: string,
+  options: DeckContractOptions = {},
+): Promise<DeckContractResult> {
+  allowRemoteAssets = options.allowNetwork === true;
+  try {
+    return await validateDeckContractInner(htmlPath);
+  } finally {
+    allowRemoteAssets = false;
+  }
+}
+
+async function validateDeckContractInner(htmlPath: string): Promise<DeckContractResult> {
   const resolved = path.resolve(htmlPath);
   const inputDir = path.dirname(resolved);
 

@@ -132,6 +132,7 @@ describe.skipIf(!browserAvailable)('Pickles deck component integration', () => {
       const code = await runConvertPipeline(fixtureHtml, {
         output: outPath,
         perLayerDiffTimeoutMs: 5_000,
+        allowNetwork: true,
       });
       expect(code).toBe(EXIT_CODES.SUCCESS);
       expect(fs.existsSync(outPath)).toBe(true);

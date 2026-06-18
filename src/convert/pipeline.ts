@@ -117,7 +117,7 @@ export async function runConvertPipeline(
 
   let contract;
   try {
-    contract = await validateDeckContract(input);
+    contract = await validateDeckContract(input, { allowNetwork: options.allowNetwork });
   } catch (err) {
     if (err instanceof DeckContractError) {
       logError(

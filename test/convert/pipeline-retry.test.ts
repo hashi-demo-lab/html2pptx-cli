@@ -6,8 +6,8 @@ import {
   withSlideRetry,
 } from '../../src/convert/pipeline.js';
 
-/** Attempts cockatiel makes before give-up (maxAttempts + 1). */
-const SLIDE_POLICY_ATTEMPTS = SLIDE_MAX_RETRIES + 2;
+/** Total attempts inside cockatiel slideRetryPolicy before recycle (maxAttempts + 1). */
+const SLIDE_POLICY_ATTEMPTS = SLIDE_MAX_RETRIES + 1;
 
 describe('isTransientSlideError', () => {
   it('detects Playwright TimeoutError', () => {

@@ -32,7 +32,7 @@ export const LO_CIRCUIT_HALF_OPEN_AFTER_MS = 30_000;
 export const LO_RENDER_MAX_RETRIES = 1;
 
 const slideRetry = retry(handleWhen(isTransientSlideError), {
-  maxAttempts: SLIDE_MAX_RETRIES + 1,
+  maxAttempts: SLIDE_MAX_RETRIES,
   backoff: new IterableBackoff([...SLIDE_RETRY_BACKOFF_MS]),
 });
 
