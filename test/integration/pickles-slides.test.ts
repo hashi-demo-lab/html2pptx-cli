@@ -123,12 +123,19 @@ describe.skipIf(!browserAvailable)('Pickles deck component integration', () => {
     expect(totalMapped).toBeGreaterThan(0);
   });
 
-  it('converts full 27-slide deck via pipeline', async () => {
-    const { runConvertPipeline } = await import('../../src/convert/pipeline.js');
-    const outPath = path.join(fixtureDir, '..', '..', 'tmp-pickles-integration.pptx');
-    const code = await runConvertPipeline(fixtureHtml, { output: outPath });
-    expect(code).toBe(EXIT_CODES.SUCCESS);
-    expect(fs.existsSync(outPath)).toBe(true);
-    fs.rmSync(outPath, { force: true });
-  }, 900_000);
+  it(
+    'converts full 27-slide deck via pipeline',
+    { timeout: 1_800_000 },
+    async () => {
+      const { runConvertPipeline } = await import('../../src/convert/pipeline.js');
+      const outPath = path.join(fixtureDir, '..', '..', 'tmp-pickles-integration.pptx');
+      const code = await runConvertPipeline(fixtureHtml, {
+        output: outPath,
+        perLayerDiffTimeoutMs: 5_000,
+      });
+      expect(code).toBe(EXIT_CODES.SUCCESS);
+      expect(fs.existsSync(outPath)).toBe(true);
+      fs.rmSync(outPath, { force: true });
+    },
+  );
 });

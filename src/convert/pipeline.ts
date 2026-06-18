@@ -23,6 +23,8 @@ import { isRendererAvailable } from '../render/pptx-to-png.js';
 
 export interface ConvertPipelineOptions extends ConvertOptions {
   onProgress?: (message: string) => void;
+  /** Cap per-layer LibreOffice diff work (ms); lower values speed integration tests. */
+  perLayerDiffTimeoutMs?: number;
 }
 
 /** Backoff delays (ms) between slide conversion retries. */
@@ -149,6 +151,7 @@ export async function runConvertPipeline(
 
     await convertSlide(session.page, slidePart, builder, {
       workDir: path.join(workDir, `slide-${slideNumber}`),
+      timeoutMs: options.perLayerDiffTimeoutMs,
       onLayerDecision: (d) => {
         if (options.keep) {
           log(`  layer ${d.layerId}: ${d.outcome}${d.reason ? ` (${d.reason})` : ''}`);

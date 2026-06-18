@@ -13,7 +13,7 @@ import type { Layer, LayerTypeHint } from './layer.js';
 import { tryLinearGradientMapper } from './native-mappers/linear-gradient.js';
 import { tryRoundedRectMapper } from './native-mappers/rounded-rect.js';
 import { applyOuterShadow } from './native-mappers/shadow.js';
-import { captureLayerRaster } from './raster.js';
+import { captureLayerRaster, captureLayerRasterAdaptive } from './raster.js';
 import { boundsFromPx, type SpTreeBuilder } from '../pptx/sp-tree.js';
 import { diffNativeFragment, type PerLayerDiffOptions } from '../diff/per-layer.js';
 import { measureSlideText, type MeasureResult, type TextRun } from '../text/measure.js';
@@ -193,12 +193,23 @@ async function processComponent(
     decisions.push(decision);
     options.onLayerDecision?.(decision);
     try {
-      const png = await captureLayerRaster(page, syntheticLayer, measureResult);
-      await builder.appendPicture(
-        png,
-        boundsFromPx(spec.bounds.x, spec.bounds.y, spec.bounds.w, spec.bounds.h),
-        `Component ${spec.rootSelector}`,
-      );
+      const iconOnly = !result.textExclusions?.length;
+      const png = await captureLayerRasterAdaptive(page, syntheticLayer, measureResult, {
+        iconOnly,
+        nativeCoversVisuals: useNative,
+        excludeText: false,
+      });
+      if (!png) {
+        console.debug(
+          `Component raster skipped for ${spec.rootSelector}: clip empty after text exclusion (native covers visuals)`,
+        );
+      } else {
+        await builder.appendPicture(
+          png,
+          boundsFromPx(spec.bounds.x, spec.bounds.y, spec.bounds.w, spec.bounds.h),
+          `Component ${spec.rootSelector}`,
+        );
+      }
     } catch (err) {
       console.warn(
         `Component raster capture skipped for ${spec.rootSelector}: ${(err as Error).message}`,
