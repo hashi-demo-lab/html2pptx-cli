@@ -59,12 +59,13 @@ jobs:
 
       - name: Convert Pickles fixture
         id: convert
-        run: node dist/cli.js convert fixtures/pickles/index.html -o /tmp/pickles.pptx
+        run: node dist/cli.js convert fixtures/pickles/index.html -o /tmp/pickles.pptx --browser-channel chromium
 
       - name: Run full-slide diff
         if: steps.convert.outcome == 'success'
         run: |
           node dist/cli.js diff fixtures/pickles/index.html /tmp/pickles.pptx \
+            --browser-channel chromium \
             --keep diff-artifacts
 
       - name: Upload diff artifacts on failure

@@ -6,6 +6,9 @@ import {
   withSlideRetry,
 } from '../../src/convert/pipeline.js';
 
+/** Attempts cockatiel makes before give-up (maxAttempts + 1). */
+const SLIDE_POLICY_ATTEMPTS = SLIDE_MAX_RETRIES + 2;
+
 describe('isTransientSlideError', () => {
   it('detects Playwright TimeoutError', () => {
     const err = new Error('page.waitForSelector: Timeout 15000ms exceeded');
@@ -68,19 +71,18 @@ describe('withSlideRetry', () => {
     vi.useFakeTimers();
     try {
       const transient = Object.assign(new Error('Timeout 15000ms exceeded'), { name: 'TimeoutError' });
-      const fn = vi
-        .fn()
-        .mockRejectedValueOnce(transient)
-        .mockRejectedValueOnce(transient)
-        .mockRejectedValueOnce(transient)
-        .mockResolvedValue(undefined);
+      const fn = vi.fn();
+      for (let i = 0; i < SLIDE_POLICY_ATTEMPTS; i++) {
+        fn.mockRejectedValueOnce(transient);
+      }
+      fn.mockResolvedValue(undefined);
       const recycleBrowser = vi.fn().mockResolvedValue(undefined);
 
       const promise = withSlideRetry(fn, { recycleBrowser });
       await vi.runAllTimersAsync();
       await promise;
 
-      expect(fn).toHaveBeenCalledTimes(SLIDE_MAX_RETRIES + 2);
+      expect(fn).toHaveBeenCalledTimes(SLIDE_POLICY_ATTEMPTS + 1);
       expect(recycleBrowser).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
@@ -99,7 +101,7 @@ describe('withSlideRetry', () => {
       await vi.runAllTimersAsync();
       await assertion;
 
-      expect(fn).toHaveBeenCalledTimes(SLIDE_MAX_RETRIES + 2);
+      expect(fn).toHaveBeenCalledTimes(SLIDE_POLICY_ATTEMPTS + 1);
       expect(recycleBrowser).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();

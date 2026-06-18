@@ -6,7 +6,14 @@ import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../coords.js';
 import { getLogger } from '../logging/logger.js';
 
 /** Chromium args for deterministic CI rendering */
-export const CI_CHROMIUM_ARGS = ['--disable-gpu', '--force-color-profile=srgb'] as const;
+export const CI_CHROMIUM_ARGS = [
+  '--disable-gpu',
+  '--force-color-profile=srgb',
+  '--font-render-hinting=none',
+  '--disable-font-subpixel-positioning',
+  '--disable-lcd-text',
+  '--disable-skia-runtime-opts',
+] as const;
 
 const LAUNCH_TIMEOUT_MS = 60_000;
 
@@ -21,6 +28,7 @@ export class BrowserSession {
   private browser: Browser | null = null;
   private context: BrowserContext | null = null;
   private _page: Page | null = null;
+  private tracingActive = false;
 
   constructor(private readonly options: BrowserSessionOptions = {}) {}
 
@@ -94,10 +102,36 @@ export class BrowserSession {
     });
   }
 
+  /** Start Playwright trace recording for the active browser context. */
+  async startTracing(): Promise<void> {
+    if (!this.context || this.tracingActive) {
+      return;
+    }
+    await this.context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+    this.tracingActive = true;
+  }
+
+  /** Stop trace recording; pass `path` to persist `trace.zip`, omit to discard. */
+  async stopTracing(options: { path?: string } = {}): Promise<void> {
+    if (!this.context || !this.tracingActive) {
+      return;
+    }
+    if (options.path) {
+      await this.context.tracing.stop({ path: options.path });
+    } else {
+      await this.context.tracing.stop();
+    }
+    this.tracingActive = false;
+  }
+
   /** Close and relaunch Chromium (reuse after repeated transient slide failures). */
   async recycle(): Promise<void> {
+    const resumeTracing = this.tracingActive;
     await this.close();
     await this.launch();
+    if (resumeTracing) {
+      await this.startTracing();
+    }
   }
 
   async close(): Promise<void> {
@@ -114,6 +148,7 @@ export class BrowserSession {
     this._page = null;
     this.context = null;
     this.browser = null;
+    this.tracingActive = false;
   }
 
   /** Resolve an HTML path to a file:// URL relative to the input directory */

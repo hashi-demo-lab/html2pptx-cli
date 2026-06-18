@@ -21,3 +21,23 @@ export function isTransientSlideError(err: unknown): boolean {
     || /target (page|context|closed)/i.test(message)
   );
 }
+
+/** LibreOffice / Ghostscript subprocess failures that may succeed on retry. */
+export function isTransientLibreOfficeError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = (err as NodeJS.ErrnoException).code;
+  return (
+    code === 'ETIMEDOUT'
+    || code === 'ESRCH'
+    || /LibreOffice failed converting/i.test(message)
+    || /Ghostscript failed rendering/i.test(message)
+    || /LibreOffice did not produce expected PDF/i.test(message)
+    || /Ghostscript did not produce PNG output/i.test(message)
+    || /Unexpected PNG dimensions/i.test(message)
+  );
+}
+
+/** Errors that must not trigger cockatiel retry or circuit-breaker handling. */
+export function isPermanentResilienceError(err: unknown): boolean {
+  return !isTransientSlideError(err) && !isTransientLibreOfficeError(err);
+}

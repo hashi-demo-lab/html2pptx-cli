@@ -1,5 +1,5 @@
 import { runConvertPipeline, type ConvertPipelineOptions } from '../convert/pipeline.js';
-import { getLogger } from '../logging/logger.js';
+import { classifyError, getLogger, logError } from '../logging/logger.js';
 import { EXIT_CODES } from './exit-codes.js';
 import { isBrowserError } from './errors.js';
 
@@ -27,7 +27,12 @@ export async function runConvertCommand(
     };
     return await runConvertPipeline(input, pipelineOptions);
   } catch (err) {
-    getLogger().error({ err: err instanceof Error ? err.message : String(err) }, 'convert command failed');
+    logError(
+      getLogger(),
+      classifyError(err),
+      { err: err instanceof Error ? err.message : String(err) },
+      'convert command failed',
+    );
     if (isBrowserError(err)) {
       return EXIT_CODES.BROWSER;
     }

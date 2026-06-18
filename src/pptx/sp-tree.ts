@@ -129,9 +129,8 @@ function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOption
     rPrAttrs.push(new XAttribute('b', '1'));
   }
   const rPrChildren = [
-    ...rPrAttrs,
-    ...(options.typeface ? [new XElement(A.latin, new XAttribute(NoNamespace.typeface, options.typeface))] : []),
     new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(color)))),
+    ...(options.typeface ? [new XElement(A.latin, new XAttribute(NoNamespace.typeface, options.typeface))] : []),
   ];
   const align = options.align === 'center'
     ? 'ctr'
@@ -147,7 +146,7 @@ function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOption
   paragraphChildren.push(
     new XElement(
       A.r,
-      new XElement(A.rPr, ...rPrChildren),
+      new XElement(A.rPr, ...rPrAttrs, ...rPrChildren),
       new XElement(A.t, options.text),
     ),
     new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),

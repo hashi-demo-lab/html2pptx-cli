@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { browserNavigationPolicy } from '../resilience/policies.js';
 
 /** Canonical slide count for the vendored Pickles fixture */
 export const PICKLES_SLIDE_COUNT = 27;
@@ -43,18 +44,24 @@ export async function navigateToSlide(
   const current = page.url();
 
   if (!current.startsWith(baseUrl)) {
-    await page.goto(`${baseUrl}${hash}`, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+    await browserNavigationPolicy.execute(() =>
+      page.goto(`${baseUrl}${hash}`, { waitUntil: 'domcontentloaded', timeout: 15_000 }),
+    );
   } else if (!current.endsWith(hash)) {
-    await Promise.all([
-      waitForCurrentSlide(page, slideNumber),
-      page.evaluate((h) => {
-        location.hash = h;
-      }, hash),
-    ]);
+    await browserNavigationPolicy.execute(async () => {
+      await Promise.all([
+        waitForCurrentSlide(page, slideNumber),
+        page.evaluate((h) => {
+          location.hash = h;
+        }, hash),
+      ]);
+    });
   }
 
-  await page.waitForSelector('.slide.current', { state: 'attached' });
-  await waitForCurrentSlide(page, slideNumber);
+  await browserNavigationPolicy.execute(() =>
+    page.waitForSelector('.slide.current', { state: 'attached' }),
+  );
+  await browserNavigationPolicy.execute(() => waitForCurrentSlide(page, slideNumber));
 }
 
 /** Count `<section class="slide` markers in deck HTML */

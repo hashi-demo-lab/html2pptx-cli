@@ -63,7 +63,15 @@ program
   .argument('<pptx>', 'Path to PPTX file')
   .option('--threshold <ratio>', 'Max diff pixel ratio', '0.01')
   .option('--keep <dir>', 'Keep diff artifacts in directory')
-  .action(async (html: string, pptx: string, options: { threshold?: string; keep?: string }, command) => {
+  .option(
+    '--browser-channel <channel>',
+    'Playwright browser channel (e.g. chromium for full Chrome headless)',
+  )
+  .action(async (html: string, pptx: string, options: {
+    threshold?: string;
+    keep?: string;
+    browserChannel?: string;
+  }, command) => {
     const globalOpts = command.parent?.opts() ?? {};
     applyGlobalCliOptions(globalOpts);
     try {

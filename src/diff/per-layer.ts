@@ -12,10 +12,13 @@ import {
   putCachedLayerDiffRender,
   resolveLayerDiffCacheDir,
 } from '../cache/layer-diff-cache.js';
+import { shouldSkipLayerDiff } from './deterministic-mappers.js';
 import { getLogger } from '../logging/logger.js';
 import { cropPng } from '../png/process.js';
 import { writeThrowawaySlide } from '../pptx/throwaway-slide.js';
 import { renderPptxToPngs, isRendererAvailable } from '../render/pptx-to-png.js';
+import { libreOfficeRenderPolicy } from '../resilience/policies.js';
+import { runWithAbortTimeout } from '../subprocess/managed.js';
 import { captureLayerReference } from '../compositor/raster.js';
 import type { StageCapture } from '../browser/capture.js';
 import type { Layer, LayerBounds } from '../compositor/layer.js';
@@ -37,6 +40,8 @@ export interface PerLayerDiffOptions {
   cacheDir?: string | false;
   /** Explicitly enable/disable layer diff render cache. */
   cache?: boolean;
+  /** Cancels LibreOffice/Ghostscript renders when a layer deadline elapses. */
+  abortSignal?: AbortSignal;
 }
 
 export interface PerLayerDiffResult {
@@ -140,6 +145,10 @@ function timedOutLayerResult(): PerLayerDiffResult {
   return { pass: false, diffPixels: 0, totalPixels: 0, diffPixelRatio: 1, timedOut: true };
 }
 
+export function createDeterministicDiffPassResult(): PerLayerDiffResult {
+  return { pass: true, diffPixels: 0, totalPixels: 0, diffPixelRatio: 0 };
+}
+
 async function renderNativeCrop(
   fragment: XElement | XElement[],
   layer: Layer,
@@ -161,7 +170,9 @@ async function renderNativeCrop(
   const pptxPath = path.join(workDir, `layer-${layer.id}.pptx`);
 
   await writeThrowawaySlide(fragment, pptxPath);
-  const pngPaths = await renderPptxToPngs(pptxPath, workDir);
+  const pngPaths = await libreOfficeRenderPolicy.execute(() =>
+    renderPptxToPngs(pptxPath, workDir, { signal: options.abortSignal }),
+  );
   const nativeFull = await fs.readFile(pngPaths[0]);
   const nativeCrop = await cropPngToBounds(nativeFull, layer.bounds);
 
@@ -189,6 +200,10 @@ export async function diffNativeFragment(
   workDir: string,
   options: PerLayerDiffOptions = {},
 ): Promise<PerLayerDiffResult> {
+  if (shouldSkipLayerDiff(layer)) {
+    return createDeterministicDiffPassResult();
+  }
+
   const totalTimeoutMs = options.timeoutMs ?? DEFAULT_PER_LAYER_TIMEOUT_MS;
   const deadline = Date.now() + totalTimeoutMs;
   const remainingMs = () => Math.max(0, deadline - Date.now());
@@ -198,7 +213,10 @@ export async function diffNativeFragment(
   }
 
   try {
-    const renderOutcome = await withTimeout(renderNativeCrop(fragment, layer, workDir, options), remainingMs());
+    const renderOutcome = await runWithAbortTimeout(
+      (signal) => renderNativeCrop(fragment, layer, workDir, { ...options, abortSignal: signal }),
+      remainingMs(),
+    );
     if (renderOutcome.timedOut) return timedOutLayerResult();
     const nativeCrop = renderOutcome.value!;
 

@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../coords.js';
 import { getLogger } from '../logging/logger.js';
 import { defaultTemplatePath } from '../pptx/template.js';
+import { managedExecFile } from '../subprocess/managed.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -143,13 +144,22 @@ async function assertRendererAvailable(): Promise<{ soffice: string; gs: string 
   return { soffice, gs };
 }
 
-async function convertPptxToPdf(soffice: string, pptxPath: string, workDir: string): Promise<string> {
+export interface RenderPptxOptions {
+  signal?: AbortSignal;
+}
+
+async function convertPptxToPdf(
+  soffice: string,
+  pptxPath: string,
+  workDir: string,
+  options: RenderPptxOptions = {},
+): Promise<string> {
   const resolvedPptx = path.resolve(pptxPath);
   try {
-    await execFileAsync(
+    await managedExecFile(
       soffice,
       ['--headless', '--norestore', '--convert-to', 'pdf', '--outdir', workDir, resolvedPptx],
-      { timeout: 120_000 },
+      { timeoutMs: 120_000, signal: options.signal },
     );
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
@@ -168,13 +178,19 @@ async function convertPptxToPdf(soffice: string, pptxPath: string, workDir: stri
   return pdfPath;
 }
 
-async function convertPdfToPngs(gs: string, pdfPath: string, workDir: string, prefix: string): Promise<string[]> {
+async function convertPdfToPngs(
+  gs: string,
+  pdfPath: string,
+  workDir: string,
+  prefix: string,
+  options: RenderPptxOptions = {},
+): Promise<string[]> {
   const outPattern = path.join(workDir, `${prefix}-%d.png`);
   try {
-    await execFileAsync(
+    await managedExecFile(
       gs,
       ['-dNOPAUSE', '-dBATCH', '-sDEVICE=pngalpha', '-r96', `-sOutputFile=${outPattern}`, pdfPath],
-      { timeout: 120_000 },
+      { timeoutMs: 120_000, signal: options.signal },
     );
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
@@ -204,15 +220,19 @@ async function convertPdfToPngs(gs: string, pdfPath: string, workDir: string, pr
  * Render each slide in a PPTX to PNG via LibreOffice (PDF) + Ghostscript (pngalpha at 96 DPI).
  * Output dimensions are ~1280×720 for 16:9 slides.
  */
-export async function renderPptxToPngs(pptxPath: string, outDir: string): Promise<string[]> {
+export async function renderPptxToPngs(
+  pptxPath: string,
+  outDir: string,
+  options: RenderPptxOptions = {},
+): Promise<string[]> {
   const { soffice, gs } = await assertRendererAvailable();
 
   const resolvedOut = path.resolve(outDir);
   await fs.mkdir(resolvedOut, { recursive: true });
 
   const prefix = path.basename(pptxPath, path.extname(pptxPath));
-  const pdfPath = await convertPptxToPdf(soffice, pptxPath, resolvedOut);
-  const pngPaths = await convertPdfToPngs(gs, pdfPath, resolvedOut, prefix);
+  const pdfPath = await convertPptxToPdf(soffice, pptxPath, resolvedOut, options);
+  const pngPaths = await convertPdfToPngs(gs, pdfPath, resolvedOut, prefix, options);
 
   for (const pngPath of pngPaths) {
     const { width, height } = await readPngDimensions(pngPath);

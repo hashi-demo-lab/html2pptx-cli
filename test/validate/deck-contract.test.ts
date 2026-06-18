@@ -207,4 +207,55 @@ describe('deck contract', () => {
     const result = await validateDeckContract(file);
     expect(result.slideCount).toBe(1);
   });
+
+  it('rejects remote img src URLs', async () => {
+    const file = await writeFixture(
+      'remote-img.html',
+      `<html><body><div id="stage" style="width:1280px;height:720px">
+        <section class="slide"></section>
+        <img src="https://example.com/logo.png" />
+      </div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/remote asset reference/);
+  });
+
+  it('rejects inline event handler attributes', async () => {
+    const file = await writeFixture(
+      'onclick.html',
+      `<html><body><div id="stage" style="width:1280px;height:720px">
+        <section class="slide" onclick="alert(1)"></section>
+      </div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/inline event handler/);
+  });
+
+  it('strips disallowed scripts and writes sanitized html path', async () => {
+    const file = await writeFixture(
+      'evil-script.html',
+      `<html><body><div id="stage" style="width:1280px;height:720px">
+        <section class="slide"></section>
+        <script>fetch('https://evil.example/x')</script>
+      </div></body></html>`,
+    );
+    const result = await validateDeckContract(file);
+    expect(result.sanitizedHtmlPath).toBeTruthy();
+    const sanitized = await fs.readFile(result.sanitizedHtmlPath!, 'utf8');
+    expect(sanitized).not.toContain('evil.example');
+    expect(sanitized).not.toMatch(/<script/i);
+  });
+
+  it('preserves allowlisted calculator and navigation scripts in sanitized html', async () => {
+    const file = await writeFixture(
+      'allowed-scripts.html',
+      `<html><body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div>
+      <script>(function(){var slides=document.querySelectorAll('.slide');function go(n){slides.forEach(function(sl,i){sl.classList.toggle('current',i===n);});location.hash='#/'+(n+1);} go(0);})();</script>
+      <script>(function(){if(!document.getElementById('in-queue'))return;function render(){document.getElementById('out-queue').textContent='2 weeks';} render();})();</script>
+      </body></html>`,
+    );
+    const result = await validateDeckContract(file);
+    const sanitized = await fs.readFile(result.sanitizedHtmlPath!, 'utf8');
+    expect(sanitized.match(/<script/gi)?.length).toBe(2);
+    expect(sanitized).toContain("document.getElementById('in-queue')");
+    expect(sanitized).toContain('location.hash');
+  });
 });

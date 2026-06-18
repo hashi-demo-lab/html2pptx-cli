@@ -60,6 +60,15 @@ const mockLayer: Layer = {
   path: 'section.card',
 };
 
+const diffGatedLayer: Layer = {
+  ...mockLayer,
+  id: 2,
+  styles: {
+    ...mockLayer.styles,
+    boxShadow: '0 4px 8px rgba(0,0,0,0.2)',
+  },
+};
+
 describe('per-layer diff', () => {
   it('passes identical crops at default KTD13 threshold', () => {
     const img = solidPng(100, 80, [200, 50, 50, 255]);
@@ -126,7 +135,7 @@ describe('diffNativeFragment timeouts', () => {
       () => new Promise(() => {}),
     );
 
-    const result = await diffNativeFragment({} as never, mockLayer, {} as never, tmpDir, {
+    const result = await diffNativeFragment({} as never, diffGatedLayer, {} as never, tmpDir, {
       timeoutMs: 20,
       cache: false,
     });
@@ -142,7 +151,7 @@ describe('diffNativeFragment timeouts', () => {
       () => new Promise(() => {}),
     );
 
-    const result = await diffNativeFragment({} as never, mockLayer, {} as never, tmpDir, {
+    const result = await diffNativeFragment({} as never, diffGatedLayer, {} as never, tmpDir, {
       timeoutMs: 30,
       cache: false,
     });
@@ -158,13 +167,26 @@ describe('diffNativeFragment timeouts', () => {
     await fs.writeFile(path.join(tmpDir, 'slide.png'), img);
     vi.mocked(captureLayerReference).mockResolvedValue(img);
 
-    const result = await diffNativeFragment({} as never, mockLayer, {} as never, tmpDir, {
+    const result = await diffNativeFragment({} as never, diffGatedLayer, {} as never, tmpDir, {
       timeoutMs: DEFAULT_PER_LAYER_TIMEOUT_MS,
       cache: false,
     });
 
     expect(result.timedOut).toBeUndefined();
     expect(result.pass).toBe(true);
+  });
+
+  it('skips LibreOffice render for deterministic solid-rect layers', async () => {
+    const result = await diffNativeFragment({} as never, mockLayer, {} as never, tmpDir, {
+      timeoutMs: DEFAULT_PER_LAYER_TIMEOUT_MS,
+      cache: false,
+    });
+
+    expect(result.pass).toBe(true);
+    expect(result.diffPixelRatio).toBe(0);
+    expect(writeThrowawaySlide).not.toHaveBeenCalled();
+    expect(renderPptxToPngs).not.toHaveBeenCalled();
+    expect(captureLayerReference).not.toHaveBeenCalled();
   });
 
   it('skips LibreOffice render on cache hit', async () => {
@@ -187,7 +209,7 @@ describe('diffNativeFragment timeouts', () => {
       ),
     );
 
-    const first = await diffNativeFragment({} as never, mockLayer, fragment, tmpDir, {
+    const first = await diffNativeFragment({} as never, diffGatedLayer, fragment, tmpDir, {
       timeoutMs: DEFAULT_PER_LAYER_TIMEOUT_MS,
       cacheDir,
     });
@@ -197,7 +219,7 @@ describe('diffNativeFragment timeouts', () => {
     vi.mocked(renderPptxToPngs).mockClear();
     vi.mocked(writeThrowawaySlide).mockClear();
 
-    const second = await diffNativeFragment({} as never, mockLayer, fragment, tmpDir, {
+    const second = await diffNativeFragment({} as never, diffGatedLayer, fragment, tmpDir, {
       timeoutMs: DEFAULT_PER_LAYER_TIMEOUT_MS,
       cacheDir,
     });

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import * as cheerio from 'cheerio';
 import { parse, walk, type CssNode } from 'css-tree';
+import sanitizeHtml from 'sanitize-html';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../coords.js';
 
 export interface DeckContractResult {
@@ -9,12 +10,205 @@ export interface DeckContractResult {
   inputDir: string;
   slideCount: number;
   slideNames: string[];
+  /** Sanitized copy of the deck HTML used for browser load (same directory as source for relative assets). */
+  sanitizedHtmlPath?: string;
 }
 
 export class DeckContractError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'DeckContractError';
+  }
+}
+
+const DECK_ALLOWED_TAGS = [
+  ...sanitizeHtml.defaults.allowedTags,
+  'html',
+  'head',
+  'body',
+  'meta',
+  'link',
+  'style',
+  'section',
+  'script',
+  'svg',
+  'path',
+  'g',
+  'defs',
+  'linearGradient',
+  'radialGradient',
+  'stop',
+  'rect',
+  'circle',
+  'line',
+  'polyline',
+  'polygon',
+  'text',
+  'tspan',
+  'use',
+  'clipPath',
+  'mask',
+  'pattern',
+  'image',
+  'foreignObject',
+  'title',
+  'desc',
+  'marker',
+  'symbol',
+  'filter',
+  'feFlood',
+  'feComposite',
+  'feOffset',
+  'feGaussianBlur',
+];
+
+const DECK_ALLOWED_ATTRIBUTES: Record<string, string[]> = {
+  ...sanitizeHtml.defaults.allowedAttributes,
+  '*': [
+    'class',
+    'id',
+    'style',
+    'role',
+    'data-name',
+    'data-*',
+    'aria-*',
+    'tabindex',
+    'title',
+    'lang',
+    'xmlns',
+    'xmlns:*',
+    'viewBox',
+    'width',
+    'height',
+    'fill',
+    'stroke',
+    'stroke-width',
+    'stroke-linecap',
+    'stroke-linejoin',
+    'd',
+    'x',
+    'y',
+    'x1',
+    'y1',
+    'x2',
+    'y2',
+    'cx',
+    'cy',
+    'r',
+    'rx',
+    'ry',
+    'points',
+    'transform',
+    'opacity',
+    'offset',
+    'stop-color',
+    'stop-opacity',
+    'gradientUnits',
+    'gradientTransform',
+    'preserveAspectRatio',
+    'href',
+    'xlink:href',
+    'clip-path',
+    'mask',
+    'filter',
+    'min',
+    'max',
+    'step',
+    'value',
+    'type',
+    'for',
+    'colspan',
+    'rowspan',
+    'scope',
+    'placeholder',
+    'readonly',
+    'disabled',
+    'checked',
+    'selected',
+    'name',
+    'content',
+    'http-equiv',
+    'charset',
+    'rel',
+    'src',
+    'alt',
+    'target',
+  ],
+  a: ['href', 'name', 'target'],
+  img: ['src', 'alt', 'width', 'height'],
+  link: ['rel', 'href', 'type'],
+  script: [],
+  input: ['type', 'id', 'value', 'min', 'max', 'step', 'placeholder', 'readonly', 'disabled', 'checked'],
+  select: ['id', 'disabled'],
+  option: ['value', 'selected'],
+  label: ['for'],
+  table: ['class', 'id', 'style'],
+  th: ['scope', 'colspan', 'rowspan'],
+  td: ['colspan', 'rowspan'],
+};
+
+/** Inline scripts required for deck navigation and the Pickles calculator slide. */
+export function isAllowedDeckScript(content: string): boolean {
+  const text = content.trim();
+  if (!text) return false;
+
+  if (text.includes("document.getElementById('in-queue')") || text.includes("getElementById('in-queue')")) {
+    return true;
+  }
+
+  if (text.includes("querySelectorAll('.slide')") && text.includes('location.hash')) {
+    return true;
+  }
+
+  return false;
+}
+
+export function sanitizeDeckHtml(html: string): string {
+  return sanitizeHtml(html, {
+    allowedTags: DECK_ALLOWED_TAGS,
+    allowedAttributes: DECK_ALLOWED_ATTRIBUTES,
+    allowedSchemes: ['file'],
+    allowedSchemesByTag: {
+      img: ['file'],
+      a: ['file'],
+    },
+    allowVulnerableTags: true,
+    exclusiveFilter(frame) {
+      if (frame.tag !== 'script') {
+        return false;
+      }
+      return !isAllowedDeckScript(frame.text);
+    },
+  });
+}
+
+function isRemoteAssetRef(ref: string): boolean {
+  const trimmed = ref.trim().toLowerCase();
+  return (
+    trimmed.startsWith('http://')
+    || trimmed.startsWith('https://')
+    || trimmed.startsWith('//')
+    || trimmed.startsWith('javascript:')
+  );
+}
+
+function isExternalAssetRef(ref: string): boolean {
+  const trimmed = ref.trim();
+  return trimmed.startsWith('http') || trimmed.startsWith('data:') || trimmed.startsWith('#');
+}
+
+interface CssAssetExtract {
+  urls: string[];
+  imports: string[];
+}
+
+type CssParseContext = 'stylesheet' | 'declarationList';
+
+function assertNotRemoteRef(ref: string, context: string): void {
+  if (isRemoteAssetRef(ref)) {
+    throw new DeckContractError(
+      `Deck contract violation: remote asset reference is not allowed (${context}): "${ref}"`,
+    );
   }
 }
 
@@ -61,26 +255,37 @@ export async function validateDeckContract(htmlPath: string): Promise<DeckContra
   });
 
   await validateAssetRefs($, inputDir);
+  rejectInlineEventHandlers($);
+
+  const sanitizedHtml = sanitizeDeckHtml(html);
+  const sanitizedHtmlPath = path.join(
+    inputDir,
+    `.html2pptx-sanitized-${path.basename(resolved)}`,
+  );
+  await fs.writeFile(sanitizedHtmlPath, sanitizedHtml, 'utf8');
 
   return {
     htmlPath: resolved,
     inputDir,
     slideCount: slides.length,
     slideNames,
+    sanitizedHtmlPath,
   };
 }
 
-function isExternalAssetRef(ref: string): boolean {
-  const trimmed = ref.trim();
-  return trimmed.startsWith('http') || trimmed.startsWith('data:') || trimmed.startsWith('#');
+function rejectInlineEventHandlers($: cheerio.CheerioAPI): void {
+  $('*').each((_, el) => {
+    const attribs = (el as { attribs?: Record<string, string> }).attribs;
+    if (!attribs) return;
+    for (const name of Object.keys(attribs)) {
+      if (/^on/i.test(name)) {
+        throw new DeckContractError(
+          `Deck contract violation: inline event handler attribute is not allowed: ${name}`,
+        );
+      }
+    }
+  });
 }
-
-interface CssAssetExtract {
-  urls: string[];
-  imports: string[];
-}
-
-type CssParseContext = 'stylesheet' | 'declarationList';
 
 /** Extract local asset paths from CSS url(...) and @import rules. */
 function extractCssAssetRefs(css: string, context: CssParseContext = 'stylesheet'): string[] {
@@ -102,6 +307,7 @@ function extractCssAssetRefsDetailed(
     walk(ast, function (this: { atrule?: { name: string } | null }, node: CssNode) {
       if (node.type === 'Url' && node.value) {
         const val = node.value.trim();
+        assertNotRemoteRef(val, 'css url()');
         if (val && !isExternalAssetRef(val)) {
           if (this.atrule?.name === 'import') {
             imports.push(val);
@@ -115,6 +321,7 @@ function extractCssAssetRefsDetailed(
         walk(node.prelude, (child: CssNode) => {
           if (child.type === 'String' && child.value) {
             const val = child.value.trim();
+            assertNotRemoteRef(val, '@import');
             if (val && !isExternalAssetRef(val)) {
               imports.push(val);
             }
@@ -136,6 +343,7 @@ function extractCssAssetRefsRegex(css: string): CssAssetExtract {
   const urlRe = /url\s*\(\s*(?:'([^']*)'|"([^"]*)"|([^'")]+))\s*\)/gi;
   for (const match of css.matchAll(urlRe)) {
     const val = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+    assertNotRemoteRef(val, 'css url()');
     if (val && !isExternalAssetRef(val)) {
       urls.push(val);
     }
@@ -145,6 +353,7 @@ function extractCssAssetRefsRegex(css: string): CssAssetExtract {
     /@import\s+(?:url\s*\(\s*(?:'([^']*)'|"([^"]*)"|([^'")]+))\s*\)|['"]([^'"]+)['"])/gi;
   for (const match of css.matchAll(importRe)) {
     const val = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim();
+    assertNotRemoteRef(val, '@import');
     if (val && !isExternalAssetRef(val)) {
       imports.push(val);
     }
@@ -221,6 +430,7 @@ async function collectLinkedStylesheetRefs(
 }
 
 async function validateSingleAssetRef(ref: string, inputRoot: string): Promise<void> {
+  assertNotRemoteRef(ref, 'asset reference');
   assertRefWithinInputRoot(ref, inputRoot);
 
   const assetPath = path.resolve(inputRoot, ref);
@@ -245,7 +455,11 @@ async function validateAssetRefs($: cheerio.CheerioAPI, inputDir: string): Promi
 
   $('link[href]').each((_, el) => {
     const href = $(el).attr('href');
-    if (!href || isExternalAssetRef(href)) {
+    if (!href) {
+      return;
+    }
+    assertNotRemoteRef(href, 'link[href]');
+    if (isExternalAssetRef(href)) {
       return;
     }
     const rel = ($(el).attr('rel') ?? '').toLowerCase().split(/\s+/);
@@ -258,7 +472,11 @@ async function validateAssetRefs($: cheerio.CheerioAPI, inputDir: string): Promi
 
   $('script[src], img[src]').each((_, el) => {
     const val = $(el).attr('src');
-    if (val && !isExternalAssetRef(val)) {
+    if (!val) {
+      return;
+    }
+    assertNotRemoteRef(val, `${el.tagName}[src]`);
+    if (!isExternalAssetRef(val)) {
       refs.push(val);
     }
   });

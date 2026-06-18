@@ -5,7 +5,7 @@ import path from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { screenshotStage } from '../browser/capture.js';
-import { BrowserSession } from '../browser/context.js';
+import { BrowserSession, type BrowserSessionOptions } from '../browser/context.js';
 import { prepareExportEnvironment } from '../browser/export-prep.js';
 import { navigateToSlide } from '../browser/slide-nav.js';
 import { withSlideRetry } from '../convert/pipeline.js';
@@ -38,6 +38,7 @@ export interface FullSlideDiffOptions {
   maxDiffPixelRatio?: number;
   keepDir?: string;
   allowNetwork?: boolean;
+  browserChannel?: BrowserSessionOptions['channel'];
 }
 
 export interface FullSlideDiffInput {
@@ -111,10 +112,13 @@ export function comparePngBuffers(
 async function captureBrowserReferencePngs(
   htmlPath: string,
   slideCount: number,
-  options: { allowNetwork?: boolean } = {},
+  options: { allowNetwork?: boolean; browserChannel?: BrowserSessionOptions['channel'] } = {},
 ): Promise<Buffer[]> {
   const log = getLogger().child({ component: 'full-slide-diff' });
-  const session = new BrowserSession({ allowNetwork: options.allowNetwork });
+  const session = new BrowserSession({
+    allowNetwork: options.allowNetwork,
+    channel: options.browserChannel,
+  });
   const resolvedHtml = path.resolve(htmlPath);
   const inputDir = path.dirname(resolvedHtml);
 
@@ -191,6 +195,7 @@ export async function runFullSlideDiff(
 
   const browserPngs = await captureBrowserReferencePngs(htmlPath, slideNames.length, {
     allowNetwork: options.allowNetwork,
+    browserChannel: options.browserChannel,
   });
   const pptxPngPaths = await renderPptxToPngs(pptxPath, pptxRenderDir);
 
