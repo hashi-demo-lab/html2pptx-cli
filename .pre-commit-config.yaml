@@ -1,0 +1,40 @@
+# html2pptx-cli pre-commit hooks
+#
+# Install the CLI once:
+#   brew install pre-commit
+#   # or: pip install pre-commit
+#
+# Enable git hooks in this repo:
+#   pre-commit install
+#
+# Run manually on all files:
+#   pre-commit run --all-files
+#   # or: npm run pre-commit
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+
+  - repo: local
+    hooks:
+      - id: typescript-typecheck
+        name: TypeScript typecheck (tsc --noEmit)
+        entry: npm run typecheck
+        language: system
+        types: [ts]
+        pass_filenames: false
+
+      - id: vitest-unit
+        name: Vitest unit tests (no browser/Playwright)
+        entry: npm run test:unit
+        language: system
+        files: ^(src|test)/.*\.[cm]?tsx?$
+        pass_filenames: false

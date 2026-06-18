@@ -1,0 +1,383 @@
+import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { PmlPackage, PmlPart } from 'openxmlsdkts';
+import { BrowserSession, type BrowserSessionOptions } from '../browser/context.js';
+import { prepareExportEnvironment } from '../browser/export-prep.js';
+import { navigateToSlide } from '../browser/slide-nav.js';
+import { convertSlide } from '../compositor/assemble.js';
+import { runFullSlideDiff } from '../diff/full-slide.js';
+import { formatReportSummary, writeDiffReport } from '../diff/report.js';
+import { RelationshipAllocator } from '../pptx/relationships.js';
+import { addSlide, getFirstSlide, resetSpTree } from '../pptx/slide.js';
+import { SpTreeBuilder } from '../pptx/sp-tree.js';
+import { openTemplate, writePackage } from '../pptx/template.js';
+import { validatePptxOutput } from '../pptx/validate-output.js';
+import { injectKnownContent } from '../text/content-inject.js';
+import { DeckContractError, validateDeckContract } from '../validate/deck-contract.js';
+import { EXIT_CODES } from '../cli/exit-codes.js';
+import type { ConvertOptions } from '../cli/convert-command.js';
+import { isPermanentResilienceError } from '../cli/errors.js';
+import {
+  classifyError,
+  classifyPptxValidationError,
+  ERROR_TYPE,
+  getLogger,
+  logError,
+} from '../logging/logger.js';
+import { isRendererAvailable } from '../render/pptx-to-png.js';
+import {
+  SLIDE_MAX_RETRIES,
+  SLIDE_RETRY_BACKOFF_MS,
+  slideRetryPolicy,
+} from '../resilience/policies.js';
+
+export { SLIDE_MAX_RETRIES, SLIDE_RETRY_BACKOFF_MS } from '../resilience/policies.js';
+
+/** Recycle browser context every N slides during long decks (0 disables). */
+export const DEFAULT_CONTEXT_RECYCLE_INTERVAL = 10;
+
+export interface ConvertPipelineOptions extends ConvertOptions {
+  onProgress?: (message: string) => void;
+  /** Cap per-layer LibreOffice diff work (ms); lower values speed integration tests. */
+  perLayerDiffTimeoutMs?: number;
+  /** Playwright browser channel (e.g. `'chromium'` for full Chrome headless). */
+  browserChannel?: BrowserSessionOptions['channel'];
+  /** Proactive browser recycle interval in slides (0 disables). */
+  contextRecycleInterval?: number;
+}
+
+export async function withSlideRetry(
+  attemptFn: () => Promise<void>,
+  options: {
+    recycleBrowser?: () => Promise<void>;
+    onRetry?: (info: { attempt: number; delayMs: number; error: unknown }) => void;
+  } = {},
+): Promise<void> {
+  let lastError: unknown;
+  const retrySubscription = slideRetryPolicy.onRetry(({ attempt, delay, ...reason }) => {
+    const error = 'error' in reason ? reason.error : reason.value;
+    options.onRetry?.({ attempt, delayMs: delay, error });
+  });
+
+  try {
+    await slideRetryPolicy.execute(attemptFn);
+    return;
+  } catch (err) {
+    if (isPermanentResilienceError(err)) {
+      throw err;
+    }
+    lastError = err;
+  } finally {
+    retrySubscription.dispose();
+  }
+
+  if (options.recycleBrowser) {
+    await options.recycleBrowser();
+    try {
+      await attemptFn();
+      return;
+    } catch (err) {
+      if (isPermanentResilienceError(err)) {
+        throw err;
+      }
+      lastError = err;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
+async function resolveOutputPath(inputPath: string, output?: string): Promise<string> {
+  if (output) return path.resolve(output);
+  const base = path.basename(inputPath, path.extname(inputPath));
+  return path.join(path.dirname(path.resolve(inputPath)), `${base}.pptx`);
+}
+
+async function getSlidePartForIndex(
+  pkg: PmlPackage,
+  presentation: PmlPart,
+  relAlloc: RelationshipAllocator,
+  slideIndex: number,
+): Promise<PmlPart> {
+  if (slideIndex === 1) {
+    return getFirstSlide(presentation);
+  }
+  return addSlide(pkg, presentation, relAlloc);
+}
+
+/** Full deck conversion pipeline (F1). */
+export async function runConvertPipeline(
+  input: string,
+  options: ConvertPipelineOptions = {},
+): Promise<number> {
+  const log = getLogger().child({ component: 'convert' });
+  const progress = options.onProgress ?? (() => {});
+
+  let contract;
+  try {
+    contract = await validateDeckContract(input, { allowNetwork: options.allowNetwork });
+  } catch (err) {
+    if (err instanceof DeckContractError) {
+      logError(
+        log,
+        classifyError(err),
+        { err: err.message },
+        'deck contract validation failed',
+      );
+      return EXIT_CODES.CONTRACT;
+    }
+    throw err;
+  }
+
+  // Track the temp sanitized HTML copy so it's always cleaned up on exit
+  // (success or failure), unless --keep is set. Never touch the user's original.
+  const sanitizedHtmlPath = contract.sanitizedHtmlPath;
+  try {
+  const outputPath = await resolveOutputPath(contract.htmlPath, options.output);
+  try {
+    await fs.mkdir(path.dirname(outputPath), { recursive: true });
+    await fs.access(path.dirname(outputPath), fsSync.constants.W_OK);
+  } catch {
+    logError(log, ERROR_TYPE.IO_OUTPUT, { outputPath }, 'output path is not writable');
+    return EXIT_CODES.CONVERSION;
+  }
+
+  const workDir = options.keep ?? (await fs.mkdtemp(path.join(os.tmpdir(), 'html2pptx-convert-')));
+  if (options.keep) {
+    await fs.mkdir(workDir, { recursive: true });
+  }
+
+  const pkg = await openTemplate();
+  const presentation = await pkg.presentationPart();
+  if (!presentation) {
+    logError(log, ERROR_TYPE.CONVERSION, {}, 'template missing presentation part');
+    return EXIT_CODES.CONVERSION;
+  }
+
+  const relAlloc = await RelationshipAllocator.fromPackage(pkg);
+  const session = new BrowserSession({
+    allowNetwork: options.allowNetwork,
+    channel: options.browserChannel,
+  });
+  const deckHtmlPath = contract.sanitizedHtmlPath ?? contract.htmlPath;
+  const deckUrl = session.resolveDeckUrl(deckHtmlPath, contract.inputDir);
+  const contextRecycleInterval = options.contextRecycleInterval ?? DEFAULT_CONTEXT_RECYCLE_INTERVAL;
+
+  // Allocate each slide's part exactly once per slideNumber so a retried
+  // attempt reuses the same part instead of re-running addSlide (which would
+  // append a duplicate/orphan slide to p:sldIdLst and corrupt the deck).
+  const slidePartCache = new Map<number, PmlPart>();
+  const getOrAllocateSlidePart = async (slideNumber: number): Promise<PmlPart> => {
+    const cached = slidePartCache.get(slideNumber);
+    if (cached) return cached;
+    const part = await getSlidePartForIndex(pkg, presentation, relAlloc, slideNumber);
+    slidePartCache.set(slideNumber, part);
+    return part;
+  };
+
+  const convertOneSlide = async (slideNumber: number): Promise<void> => {
+    const slideLog = log.child({ slide: slideNumber, slideCount: contract.slideCount });
+    const started = Date.now();
+    await navigateToSlide(session.page, deckUrl, slideNumber);
+    await prepareExportEnvironment(session.page);
+    await injectKnownContent(session.page);
+
+    const slidePart = await getOrAllocateSlidePart(slideNumber);
+    // Reset to a blank scaffold at the start of every attempt so a retry after a
+    // partial failure starts clean (no double-appended shapes/pictures); the
+    // freshly-created builder re-seeds its shape-id allocator from the empty tree.
+    await resetSpTree(slidePart);
+    const builder = await SpTreeBuilder.create(pkg, slidePart, relAlloc);
+
+    await convertSlide(session.page, slidePart, builder, {
+      workDir: path.join(workDir, `slide-${slideNumber}`),
+      timeoutMs: options.perLayerDiffTimeoutMs,
+      onLayerDecision: (d) => {
+        slideLog.debug(
+          {
+            layer: d.layerId,
+            outcome: d.outcome,
+            reason: d.reason,
+            diffPixelRatio: d.diffPixelRatio,
+          },
+          'layer decision',
+        );
+        if (options.keep) {
+          progress(`  layer ${d.layerId}: ${d.outcome}${d.reason ? ` (${d.reason})` : ''}`);
+        }
+      },
+    });
+
+    await builder.finalize();
+    slideLog.info({ durationMs: Date.now() - started }, 'slide converted');
+  };
+
+  try {
+    await session.launch();
+    await session.setupFileSandbox(contract.inputDir);
+
+    for (let slideNumber = 1; slideNumber <= contract.slideCount; slideNumber += 1) {
+      progress(`Slide ${slideNumber}/${contract.slideCount}`);
+      const slideWorkDir = path.join(workDir, `slide-${slideNumber}`);
+      await session.startTracing();
+      try {
+        await withSlideRetry(() => convertOneSlide(slideNumber), {
+          onRetry: ({ attempt, delayMs, error }) => {
+            log.warn(
+              {
+                slide: slideNumber,
+                attempt,
+                delayMs,
+                err: error instanceof Error ? error.message : String(error),
+              },
+              'transient failure, retrying slide conversion',
+            );
+            progress(`  slide ${slideNumber}: transient failure, retry ${attempt} in ${delayMs}ms`);
+          },
+          recycleBrowser: async () => {
+            log.warn({ slide: slideNumber }, 'recycling browser session');
+            progress(`  slide ${slideNumber}: recycling browser session`);
+            await session.recycle();
+            await session.setupFileSandbox(contract.inputDir);
+          },
+        });
+        await session.stopTracing();
+      } catch (err) {
+        let tracePath: string | undefined;
+        if (options.keep) {
+          await fs.mkdir(slideWorkDir, { recursive: true });
+          tracePath = path.join(slideWorkDir, 'trace.zip');
+          try {
+            await session.stopTracing({ path: tracePath });
+          } catch (traceErr) {
+            log.warn(
+              {
+                slide: slideNumber,
+                err: traceErr instanceof Error ? traceErr.message : String(traceErr),
+              },
+              'failed to capture Playwright trace',
+            );
+            tracePath = undefined;
+          }
+        } else {
+          await session.stopTracing();
+        }
+
+        logError(
+          log,
+          classifyError(err),
+          {
+            slide: slideNumber,
+            err: err instanceof Error ? err.message : String(err),
+            ...(tracePath ? { tracePath } : {}),
+          },
+          'slide conversion failed',
+        );
+        throw err;
+      }
+
+      if (
+        contextRecycleInterval > 0
+        && slideNumber % contextRecycleInterval === 0
+        && slideNumber < contract.slideCount
+      ) {
+        log.info({ slide: slideNumber, interval: contextRecycleInterval }, 'proactive browser recycle');
+        progress(`  proactive browser recycle after slide ${slideNumber}`);
+        await session.recycle();
+        await session.setupFileSandbox(contract.inputDir);
+      }
+    }
+  } finally {
+    await session.close();
+  }
+
+  try {
+    await writePackage(pkg, outputPath);
+  } catch (err) {
+    logError(
+      log,
+      ERROR_TYPE.IO_OUTPUT,
+      { err: (err as Error).message, outputPath },
+      'failed to write PPTX',
+    );
+    return EXIT_CODES.CONVERSION;
+  }
+
+  const validation = await validatePptxOutput(outputPath);
+  if (!validation.ok) {
+    logError(
+      log,
+      classifyPptxValidationError(validation.message ?? ''),
+      { err: validation.message, outputPath },
+      'output PPTX failed validation',
+    );
+    if (!options.keep) {
+      await fs.rm(outputPath, { force: true }).catch(() => undefined);
+    }
+    return EXIT_CODES.CONVERSION;
+  }
+
+  log.info({ outputPath }, 'wrote PPTX');
+
+  if (!options.keep) {
+    await fs.rm(workDir, { recursive: true, force: true }).catch((err) => {
+      log.debug({ workDir, err: (err as Error).message }, 'cleanup failed');
+    });
+  }
+
+  if (options.check) {
+    const maxDiffPixelRatio = Number.parseFloat(options.threshold ?? '0.01');
+    if (Number.isNaN(maxDiffPixelRatio) || maxDiffPixelRatio < 0) {
+      logError(
+        log,
+        ERROR_TYPE.CONTRACT_DECK,
+        {},
+        'invalid --threshold value (expected non-negative number)',
+      );
+      return EXIT_CODES.CONTRACT;
+    }
+
+    if (!(await isRendererAvailable())) {
+      logError(log, ERROR_TYPE.SUBPROCESS_LIBREOFFICE, {}, 'PPTX renderer unavailable for --check');
+      log.error({}, 'Install LibreOffice (soffice) and Ghostscript (gs)');
+      log.error({}, 'macOS: brew install --cask libreoffice && brew install ghostscript');
+      log.error({}, 'Linux: apt install libreoffice ghostscript');
+      return EXIT_CODES.BROWSER;
+    }
+
+    try {
+      const report = await runFullSlideDiff(
+        { htmlPath: deckHtmlPath, pptxPath: outputPath },
+        { maxDiffPixelRatio, keepDir: options.keep, allowNetwork: options.allowNetwork },
+      );
+      log.info({ pass: report.pass, slideCount: report.slides.length }, formatReportSummary(report));
+      if (options.keep) {
+        await writeDiffReport(report, options.keep);
+      }
+      if (!report.pass) {
+        logError(log, ERROR_TYPE.DIFF_THRESHOLD, { pass: report.pass }, 'visual diff threshold exceeded');
+        return EXIT_CODES.DIFF;
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const errorType = classifyError(err);
+      if (/LibreOffice|soffice|Ghostscript|\bgs\b/i.test(message)) {
+        logError(log, errorType, { err: message }, '--check failed');
+        return EXIT_CODES.BROWSER;
+      }
+      logError(log, errorType, { err: message }, '--check failed');
+      return EXIT_CODES.DIFF;
+    }
+  }
+
+  return EXIT_CODES.SUCCESS;
+  } finally {
+    // Remove the temp sanitized HTML copy on every exit path (return or throw)
+    // unless --keep preserves artifacts. The user's original is never deleted.
+    if (sanitizedHtmlPath && !options.keep) {
+      await fs.rm(sanitizedHtmlPath, { force: true }).catch(() => undefined);
+    }
+  }
+}

@@ -1,0 +1,360 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import type { Page } from 'playwright';
+import type { PmlPart } from 'openxmlsdkts';
+import type { XElement } from 'openxmlsdkts';
+import { P } from 'openxmlsdkts';
+import { applyTextExclusion } from '../browser/text-exclusion.js';
+import { StageCapture } from '../browser/capture.js';
+import { discoverComponents, selectorsForSpecs } from './component-discovery.js';
+import { mapComponent, matchComponent, type ComponentSpec, type MapperResult } from './component-registry.js';
+import { decomposeLayers } from './decompose.js';
+import type { Layer, LayerTypeHint } from './layer.js';
+import { tryLinearGradientMapper } from './native-mappers/linear-gradient.js';
+import { tryRoundedRectMapper } from './native-mappers/rounded-rect.js';
+import { applyOuterShadow } from './native-mappers/shadow.js';
+import { captureLayerRaster, captureLayerRasterAdaptive } from './raster.js';
+import { boundsFromPx, type SpTreeBuilder } from '../pptx/sp-tree.js';
+import { diffNativeFragment, type PerLayerDiffOptions } from '../diff/per-layer.js';
+import { getLogger } from '../logging/logger.js';
+import { clearMeasuredMarkers, measureSlideText, type MeasureResult, type TextRun } from '../text/measure.js';
+import { appendTextRuns } from '../text/textbox.js';
+import { isTableCellRun } from '../text/table-text.js';
+
+export interface LayerDecision {
+  layerId: number;
+  typeHint: LayerTypeHint;
+  path: string;
+  outcome: 'native' | 'raster' | 'skipped';
+  reason?: string;
+  diffPixelRatio?: number;
+}
+
+export interface ConvertSlideOptions extends PerLayerDiffOptions {
+  workDir?: string;
+  onLayerDecision?: (decision: LayerDecision) => void;
+}
+
+function tryBuildNativeFragment(layer: Layer, shapeId: number): XElement | null {
+  let shape: XElement | null = null;
+
+  if (layer.typeHint === 'linear-gradient') {
+    shape = tryLinearGradientMapper(layer, shapeId);
+  } else if (layer.typeHint === 'solid-rect') {
+    shape = tryRoundedRectMapper(layer, shapeId);
+  }
+
+  if (!shape) return null;
+
+  if (layer.styles.boxShadow && layer.styles.boxShadow !== 'none') {
+    applyOuterShadow(shape, layer.styles.boxShadow);
+  }
+
+  return shape;
+}
+
+function reserveMapperIds(builder: SpTreeBuilder, shapeIdStart: number, result: MapperResult): void {
+  let maxUsed = shapeIdStart - 1;
+  for (const shape of result.shapes) {
+    for (const el of shape.descendants()) {
+      if (el.name !== P.cNvPr) continue;
+      const raw = el.attribute('id')?.value;
+      if (raw) maxUsed = Math.max(maxUsed, parseInt(raw, 10));
+    }
+  }
+
+  const targetNext = Math.max(result.nextShapeId, maxUsed + 1);
+  const idsUsed = targetNext - shapeIdStart;
+  for (let i = 1; i < idsUsed; i += 1) {
+    builder.getIdAllocator().allocate();
+  }
+}
+
+function runsWithinBounds(runs: TextRun[], bounds: ComponentSpec['bounds']): TextRun[] {
+  return runs.filter(
+    (run) =>
+      run.x >= bounds.x - 1
+      && run.y >= bounds.y - 1
+      && run.x + run.w <= bounds.x + bounds.w + 1
+      && run.y + run.h <= bounds.y + bounds.h + 1,
+  );
+}
+
+function enrichComponentSpec(spec: ComponentSpec, measureResult: MeasureResult): ComponentSpec {
+  const entry = matchComponent(spec);
+  if (!entry || entry.tagName !== 'TABLE') return spec;
+  const runs = runsWithinBounds(measureResult.runs, spec.bounds).filter(isTableCellRun);
+  if (runs.length === 0) return spec;
+  return { ...spec, meta: { ...spec.meta, runs } };
+}
+
+function specToLayer(spec: ComponentSpec, id: number): Layer {
+  return {
+    id,
+    bounds: {
+      x: spec.bounds.x,
+      y: spec.bounds.y,
+      width: spec.bounds.w,
+      height: spec.bounds.h,
+    },
+    zIndex: 0,
+    typeHint: 'solid-rect',
+    styles: {
+      backgroundColor: 'transparent',
+      backgroundImage: 'none',
+      borderTopLeftRadius: '0px',
+      borderTopRightRadius: '0px',
+      borderBottomLeftRadius: '0px',
+      borderBottomRightRadius: '0px',
+      boxShadow: 'none',
+      opacity: 1,
+    },
+    tagName: spec.tagName.toLowerCase(),
+    path: spec.rootSelector,
+    sourceSelector: spec.sourceSelector ?? spec.rootSelector,
+  };
+}
+
+async function applyComponentTextExclusions(page: Page, selectors: string[]): Promise<void> {
+  if (selectors.length === 0) return;
+  await page.evaluate((sels) => {
+    for (const sel of sels) {
+      document.querySelectorAll(sel).forEach((el) => {
+        (el as HTMLElement).style.visibility = 'hidden';
+      });
+    }
+  }, selectors);
+}
+
+async function processComponent(
+  page: Page,
+  spec: ComponentSpec,
+  builder: SpTreeBuilder,
+  measureResult: MeasureResult,
+  workDir: string,
+  options: ConvertSlideOptions,
+  decisions: LayerDecision[],
+  layerId: number,
+): Promise<void> {
+  const entry = matchComponent(spec);
+  if (!entry) return;
+
+  const shapeIdStart = builder.getIdAllocator().allocate();
+  const result = mapComponent(enrichComponentSpec(spec, measureResult), shapeIdStart);
+  reserveMapperIds(builder, shapeIdStart, result);
+
+  const syntheticLayer = specToLayer(spec, layerId);
+  let useNative = result.shapes.length > 0 && !result.preferRasterFallback;
+  let diffPixelRatio: number | undefined;
+
+  if (useNative) {
+    const diff = await diffNativeFragment(
+      page,
+      syntheticLayer,
+      result.shapes,
+      path.join(workDir, `component-${layerId}`),
+      options,
+    );
+    if (diff.timedOut) {
+      getLogger().child({ component: 'assemble', layer: layerId, selector: spec.rootSelector }).warn(
+        {},
+        'per-layer diff timed out; using raster fallback',
+      );
+    }
+    useNative = diff.pass;
+    diffPixelRatio = diff.diffPixelRatio;
+  }
+
+  const preservedNativeAfterDiff = !useNative
+    && result.preserveNativeOnRasterFallback
+    && result.shapes.length > 0;
+  if (preservedNativeAfterDiff) {
+    useNative = true;
+  }
+
+  if (useNative) {
+    for (const shape of result.shapes) {
+      builder.appendShape(shape);
+    }
+    const decision: LayerDecision = {
+      layerId,
+      typeHint: 'solid-rect',
+      path: spec.rootSelector,
+      outcome: 'native',
+      reason: preservedNativeAfterDiff ? 'preserved editable native output after diff mismatch' : undefined,
+      diffPixelRatio,
+    };
+    decisions.push(decision);
+    options.onLayerDecision?.(decision);
+  }
+
+  if (!useNative) {
+    if (result.textExclusions?.length) {
+      options.stageCapture?.invalidate();
+      await applyComponentTextExclusions(page, result.textExclusions);
+    }
+    const decision: LayerDecision = {
+      layerId,
+      typeHint: 'complex',
+      path: spec.rootSelector,
+      outcome: 'raster',
+      reason: !useNative
+        ? (result.shapes.length === 0 ? 'no native mapper output' : 'diff mismatch')
+        : 'hybrid raster subtree',
+      diffPixelRatio: useNative ? undefined : diffPixelRatio,
+    };
+    decisions.push(decision);
+    options.onLayerDecision?.(decision);
+    try {
+      const iconOnly = !result.textExclusions?.length;
+      const png = await captureLayerRasterAdaptive(page, syntheticLayer, measureResult, {
+        iconOnly,
+        nativeCoversVisuals: false,
+        excludeText: false,
+        stageCapture: options.stageCapture,
+      });
+      if (!png) {
+        getLogger().child({ component: 'assemble', selector: spec.rootSelector }).debug(
+          {},
+          'component raster skipped: clip empty after text exclusion',
+        );
+      } else {
+        await builder.appendPicture(
+          png,
+          boundsFromPx(spec.bounds.x, spec.bounds.y, spec.bounds.w, spec.bounds.h),
+          `Component ${spec.rootSelector}`,
+        );
+      }
+    } catch (err) {
+      getLogger().child({ component: 'assemble', selector: spec.rootSelector }).warn(
+        { err: (err as Error).message },
+        'component raster capture skipped',
+      );
+    }
+  }
+}
+
+/**
+ * Decompose visual layers on the current slide, diff-gate native mappers, raster fallback, then text.
+ */
+export async function convertSlide(
+  page: Page,
+  _slidePart: PmlPart,
+  builder: SpTreeBuilder,
+  options: ConvertSlideOptions = {},
+): Promise<{ layers: Layer[]; measureResult: MeasureResult; decisions: LayerDecision[] }> {
+  await clearMeasuredMarkers(page);
+  const measureResult = await measureSlideText(page);
+  await applyTextExclusion(page, measureResult);
+
+  const selfCreatedWorkDir = options.workDir === undefined;
+  const workDir = options.workDir ?? await fs.mkdtemp(path.join(os.tmpdir(), 'html2pptx-layer-'));
+  const decisions: LayerDecision[] = [];
+  const stageCapture = options.stageCapture ?? new StageCapture();
+  const slideOptions: ConvertSlideOptions = { ...options, stageCapture };
+  // applyTextExclusion already ran above; skip the redundant per-layer DOM walk.
+  const captureOptions = { stageCapture, excludeText: false };
+
+  try {
+
+  const componentSpecs = await discoverComponents(page);
+  const excludeSelectors = selectorsForSpecs(componentSpecs);
+
+  let componentLayerId = 10_000;
+  for (const spec of componentSpecs) {
+    if (!matchComponent(spec)) continue;
+    await processComponent(
+      page,
+      spec,
+      builder,
+      measureResult,
+      workDir,
+      slideOptions,
+      decisions,
+      componentLayerId++,
+    );
+  }
+
+  const layers = await decomposeLayers(page, { excludeUnderSelectors: excludeSelectors });
+
+  for (const layer of layers) {
+    if (layer.typeHint === 'complex') {
+      const decision: LayerDecision = {
+        layerId: layer.id,
+        typeHint: layer.typeHint,
+        path: layer.path,
+        outcome: 'raster',
+        reason: 'complex layer',
+      };
+      decisions.push(decision);
+      options.onLayerDecision?.(decision);
+      const png = await captureLayerRaster(page, layer, measureResult, captureOptions);
+      await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
+      continue;
+    }
+
+    const shapeId = builder.getIdAllocator().allocate();
+    const fragment = tryBuildNativeFragment(layer, shapeId);
+
+    if (!fragment) {
+      const decision: LayerDecision = {
+        layerId: layer.id,
+        typeHint: layer.typeHint,
+        path: layer.path,
+        outcome: 'raster',
+        reason: 'no native mapper',
+      };
+      decisions.push(decision);
+      options.onLayerDecision?.(decision);
+      const png = await captureLayerRaster(page, layer, measureResult, captureOptions);
+      await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
+      continue;
+    }
+
+    const diff = await diffNativeFragment(page, layer, fragment, path.join(workDir, `layer-${layer.id}`), slideOptions);
+
+    if (diff.timedOut) {
+      getLogger().child({ component: 'assemble', layer: layer.id, path: layer.path }).warn(
+        {},
+        'per-layer diff timed out; using raster fallback',
+      );
+    }
+
+    if (diff.pass) {
+      const decision: LayerDecision = {
+        layerId: layer.id,
+        typeHint: layer.typeHint,
+        path: layer.path,
+        outcome: 'native',
+        diffPixelRatio: diff.diffPixelRatio,
+      };
+      decisions.push(decision);
+      options.onLayerDecision?.(decision);
+      builder.appendShape(fragment);
+      continue;
+    }
+
+    const decision: LayerDecision = {
+      layerId: layer.id,
+      typeHint: layer.typeHint,
+      path: layer.path,
+      outcome: 'raster',
+      reason: diff.timedOut ? 'diff timeout' : 'diff mismatch',
+      diffPixelRatio: diff.diffPixelRatio,
+    };
+    decisions.push(decision);
+    options.onLayerDecision?.(decision);
+    const png = await captureLayerRaster(page, layer, measureResult, captureOptions);
+    await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
+  }
+
+    appendTextRuns(builder, measureResult);
+
+    return { layers, measureResult, decisions };
+  } finally {
+    if (selfCreatedWorkDir) {
+      await fs.rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+}
