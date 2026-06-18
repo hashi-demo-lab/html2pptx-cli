@@ -1,2 +1,9 @@
 #!/usr/bin/env node
-import '../dist/cli.js';
+import { register } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+register(pathToFileURL(path.join(__dirname, '../scripts/openxml-loader.mjs')).href);
+await import('../dist/cli.js');

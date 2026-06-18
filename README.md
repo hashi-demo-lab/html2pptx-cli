@@ -29,5 +29,5 @@ html2pptx diff fixtures/pickles/index.html out.pptx
 
 ## Documentation
 
-- [Input contract](docs/input-contract.md) _(coming in U8)_
-- [Validation workflow](docs/validation-workflow.md) _(coming in U8)_
+- [Input contract](docs/input-contract.md)
+- [Validation workflow](docs/validation-workflow.md)

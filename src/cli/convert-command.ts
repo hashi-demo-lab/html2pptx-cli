@@ -1,3 +1,4 @@
+import { runConvertPipeline } from '../convert/pipeline.js';
 import { EXIT_CODES } from './exit-codes.js';
 
 export interface ConvertOptions {
@@ -7,11 +8,15 @@ export interface ConvertOptions {
   threshold?: string;
 }
 
-/** Stub — wired in U8 */
+/** `html2pptx convert <input> -o <output> [--check] [--keep]` (F1 / U8) */
 export async function runConvertCommand(
-  _input: string,
-  _options: ConvertOptions,
+  input: string,
+  options: ConvertOptions,
 ): Promise<number> {
-  console.error('convert: not yet implemented (U8)');
-  return EXIT_CODES.CONVERSION;
+  try {
+    return await runConvertPipeline(input, options);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    return EXIT_CODES.CONVERSION;
+  }
 }
