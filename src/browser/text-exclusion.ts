@@ -76,6 +76,14 @@ export async function clipHasVisibleContent(
         if (parseFloat(cs.opacity) < 0.05) return false;
         if (isExcludedText(el)) return false;
 
+        if (
+          el.querySelector(
+            'svg path,svg circle,svg rect,svg line,svg polyline,svg polygon,svg ellipse,svg use',
+          )
+        ) {
+          return true;
+        }
+
         const tag = el.tagName;
         if (tag === 'IMG' || tag === 'VIDEO' || tag === 'CANVAS') return true;
         if (tag === 'SVG') {
@@ -116,7 +124,7 @@ export async function clipHasVisibleContent(
       ];
 
       for (const [x, y] of samplePoints) {
-        for (const el of document.elementsFromPoint(x, y)) {
+        for (const el of Array.from(document.elementsFromPoint(x, y))) {
           if (!stage.contains(el) || el === stage) continue;
           if (hasVisiblePaint(el, getComputedStyle(el))) return true;
         }
