@@ -1,0 +1,75 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { BrowserSession } from '../../src/browser/context.js';
+import { measureSlideText } from '../../src/text/measure.js';
+import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../../src/coords.js';
+
+const MINIMAL_DECK_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  #stage { width: 1280px; height: 720px; position: relative; background: #fff; }
+  .slide { position: absolute; inset: 0; padding: 48px 64px; visibility: hidden; }
+  .slide.current { visibility: visible; }
+  h1 { font: 600 48px/1.1 sans-serif; color: rgb(22, 22, 22); margin-top: 120px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <section class="slide current"><h1>Hello World</h1></section>
+</div>
+</body>
+</html>`;
+
+describe('text measure', () => {
+  let session: BrowserSession;
+  let deckUrl: string;
+  let tmpDir: string;
+
+  beforeAll(async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'html2pptx-measure-'));
+    const htmlPath = path.join(tmpDir, 'single-h1.html');
+    fs.writeFileSync(htmlPath, MINIMAL_DECK_HTML);
+
+    session = new BrowserSession();
+    await session.launch();
+    deckUrl = session.resolveDeckUrl('single-h1.html', tmpDir);
+    await session.page.goto(deckUrl, { waitUntil: 'domcontentloaded' });
+  });
+
+  afterAll(async () => {
+    await session.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('extracts a single h1 with position, size, and color', async () => {
+    const page = session.page;
+    const result = await measureSlideText(page);
+
+    expect(result.sw).toBeCloseTo(STAGE_WIDTH_PX, 0);
+    expect(result.sh).toBeCloseTo(STAGE_HEIGHT_PX, 0);
+
+    const h1Runs = result.runs.filter((r) => r.tag === 'h1');
+    expect(h1Runs).toHaveLength(1);
+
+    const run = h1Runs[0];
+    expect(run.t).toBe('Hello World');
+    expect(run.size).toBeCloseTo(48, 0);
+    expect(run.w).toBeGreaterThan(100);
+    expect(run.h).toBeGreaterThan(40);
+    expect(run.x).toBeGreaterThanOrEqual(64);
+    expect(run.y).toBeGreaterThan(100);
+    expect(run.color).toMatch(/rgb\(22,\s*22,\s*22\)/);
+    expect(run.weight).toMatch(/600|bold/i);
+    expect(run.idx).toBe(0);
+
+    const marked = await page.evaluate(() =>
+      document.querySelector('h1')?.getAttribute('data-html2pptx-measured'),
+    );
+    expect(marked).toBe('0');
+  });
+});
