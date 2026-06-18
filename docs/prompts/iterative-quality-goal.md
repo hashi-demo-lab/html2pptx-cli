@@ -65,14 +65,21 @@ npm run build
 ./bin/html2pptx convert fixtures/pickles/index.html -o out.pptx --keep convert-artifacts
 # Full-slide diff (D1) :
 ./bin/html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts --threshold 0.01
-# Aggregate the rubric (once U1 lands) :
-node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts > scorecard.txt
+# Aggregate the rubric (gates, D1 bands, Σ diff-ratio, pass_rate@0.5%) and
+# regression-check every slide's band + Σ diff-ratio against the last accepted run :
+node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts \
+  --manual quality/manual-scores.json --baseline quality/last-accepted.json
 ```
+
+`quality/manual-scores.json` carries the human-judged dims (D2/D3/D5) and gate
+overrides; `quality/last-accepted.json` is the prior accepted scorecard (the
+guard baseline — gitignored, regenerate with `--json` on every accept).
 
 Compute, per `docs/quality-rubric.md`:
 - **Hard gates G1–G4** (OOXML valid, text editable & not raster-only, no double
   text, clean+deterministic convert). Any FAIL ⇒ deck **Not shippable**.
-- **Weighted score D1–D6 → 0–100**, plus `pass_rate@1%` and the worst-5 slides.
+- **Weighted score D1–D6 → 0–100**, `pass_rate@0.5%`, the **Σ diff-ratio** fine
+  gradient (sum of per-slide diff ratios — the accept tiebreaker), and worst-5.
 
 If `scripts/score-deck.mjs` does not exist yet, **build it first** (plan U1):
 parse `report.json` for D1/`pass_rate`, parse the `convert --keep` layer log for
@@ -83,15 +90,19 @@ score the bands from the rubric.
 ## ACCEPT RULE (hard regression guard)
 
 Accept the change **only if ALL hold** vs `LAST_ACCEPTED`:
-- Deck score **≥** previous score (ties allowed only if a hard gate moved
-  FAIL→PASS or a worst-slide band improved).
 - **No slide's D1 band dropped** (no regressions, even on already-poor slides).
+- **Progress is shown:** either the band-based deck **score increased**, OR (when
+  bands tie under the tightened cutoffs) the **Σ diff-ratio strictly decreased**.
+  The tightened bands are coarse — a real fix can cut diff on many slides without
+  crossing a cutoff — so a lower Σ diff-ratio with no band regression *is* genuine
+  progress. A flat score **and** flat-or-worse Σ diff-ratio ⇒ revert.
 - **All hard gates still PASS** that were passing before (never trade an editable
   text run or valid OOXML for diff pixels).
 - `npm run typecheck && npm run test:unit` green.
 
 Otherwise **revert**. The guard is non-negotiable — a change that improves one
-slide by regressing another is rejected.
+slide by regressing another's band is rejected, and Σ diff-ratio may never be
+gamed by rasterizing text or deleting content (G2/G3/D4 still bind).
 
 ## GUARDRAILS
 
@@ -150,5 +161,6 @@ Emit:
 | Unit gate | `npm run typecheck && npm run test:unit` |
 | Convert (+layer log) | `./bin/html2pptx convert fixtures/pickles/index.html -o out.pptx --keep convert-artifacts` |
 | Diff / D1 | `./bin/html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts --threshold 0.01` |
-| Score | `node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts` |
+| Score + guard | `node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts --manual quality/manual-scores.json --baseline quality/last-accepted.json` |
+| Advance baseline (on accept) | `node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts --manual quality/manual-scores.json --json > quality/last-accepted.json` |
 | Machine-readable diff | `diff-artifacts/report.json` (`slides[].diffPixelRatio`, `pass`, `passed`) |
