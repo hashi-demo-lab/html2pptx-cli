@@ -13,6 +13,16 @@ const execFileAsync = promisify(execFile);
 const SOFFICE_ENV = 'HTML2PPTX_SOFFICE';
 const GS_ENV = 'HTML2PPTX_GS';
 
+// Per-process LibreOffice user profile. soffice serialises on a single shared
+// profile lock by default, so concurrent convert/diff processes collide ("did
+// not produce expected PDF"). A profile keyed by PID isolates parallel processes
+// while staying warm within one process. Override with HTML2PPTX_SOFFICE_PROFILE.
+const SOFFICE_PROFILE_URI = (() => {
+  const dir = process.env.HTML2PPTX_SOFFICE_PROFILE
+    ?? path.join(os.tmpdir(), `html2pptx-soffice-${process.pid}`);
+  return `file://${path.resolve(dir)}`;
+})();
+
 const SOFFICE_HINT =
   'Install LibreOffice (soffice): macOS `brew install --cask libreoffice`, Linux `apt install libreoffice`';
 const GS_HINT = 'Install Ghostscript (gs): macOS `brew install ghostscript`, Linux `apt install ghostscript`';
@@ -168,7 +178,10 @@ async function convertPptxToPdf(
   try {
     await managedExecFile(
       soffice,
-      ['--headless', '--norestore', '--convert-to', 'pdf', '--outdir', workDir, resolvedPptx],
+      [
+        `-env:UserInstallation=${SOFFICE_PROFILE_URI}`,
+        '--headless', '--norestore', '--convert-to', 'pdf', '--outdir', workDir, resolvedPptx,
+      ],
       { timeoutMs: 120_000, signal: options.signal },
     );
   } catch (err) {
