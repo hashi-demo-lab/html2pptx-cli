@@ -21,12 +21,12 @@ export interface GradientStop {
   color: RgbColor;
 }
 
-function rgbToHex({ r, g, b }: RgbColor): string {
+export function rgbToHex({ r, g, b }: RgbColor): string {
   const h = (n: number) => n.toString(16).padStart(2, '0').toUpperCase();
   return `${h(r)}${h(g)}${h(b)}`;
 }
 
-function xfrm(bounds: EmuBounds): XElement {
+export function xfrm(bounds: EmuBounds): XElement {
   return new XElement(
     A.xfrm,
     new XElement(A.off, new XAttribute('x', String(bounds.x)), new XAttribute('y', String(bounds.y))),

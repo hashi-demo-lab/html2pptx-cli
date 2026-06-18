@@ -25,7 +25,9 @@ import type { Layer, LayerBounds } from '../compositor/layer.js';
 
 /** KTD13 default per-layer diff profile. */
 export const DEFAULT_PER_LAYER_THRESHOLD = 0.1;
-export const DEFAULT_MAX_DIFF_PIXEL_RATIO = 0.12;
+export const DEFAULT_PER_LAYER_MAX_DIFF_RATIO = 0.12;
+/** @deprecated Renamed to {@link DEFAULT_PER_LAYER_MAX_DIFF_RATIO}. */
+export const DEFAULT_MAX_DIFF_PIXEL_RATIO = DEFAULT_PER_LAYER_MAX_DIFF_RATIO;
 export const DEFAULT_PER_LAYER_TIMEOUT_MS = 60_000;
 
 export interface PerLayerDiffOptions {
@@ -58,7 +60,7 @@ export function compareLayerImages(
   options: PerLayerDiffOptions = {},
 ): PerLayerDiffResult {
   const threshold = options.threshold ?? DEFAULT_PER_LAYER_THRESHOLD;
-  const maxDiffPixelRatio = options.maxDiffPixelRatio ?? DEFAULT_MAX_DIFF_PIXEL_RATIO;
+  const maxDiffPixelRatio = options.maxDiffPixelRatio ?? DEFAULT_PER_LAYER_MAX_DIFF_RATIO;
 
   const ref = PNG.sync.read(reference);
   const cand = PNG.sync.read(candidate);

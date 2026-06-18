@@ -5,6 +5,7 @@ import { addImagePart, buildPicture } from './pictures.js';
 import { XML_ATTR_NAME } from './xml-attrs.js';
 import { RelationshipAllocator } from './relationships.js';
 import { getSpTree, putSpTree } from './slide.js';
+import { rgbToHex } from './shapes.js';
 import type { EmuBounds, RgbColor } from './shapes.js';
 
 export interface TextBoxOptions {
@@ -109,11 +110,6 @@ export class SpTreeBuilder {
   getSpTree(): XElement {
     return this.spTree;
   }
-}
-
-function rgbToHex({ r, g, b }: RgbColor): string {
-  const h = (n: number) => n.toString(16).padStart(2, '0').toUpperCase();
-  return `${h(r)}${h(g)}${h(b)}`;
 }
 
 function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOptions): XElement {

@@ -72,7 +72,7 @@ export function parseLinearGradient(backgroundImage: string): ParsedLinearGradie
   if (degMatch) {
     angleDeg = parseFloat(degMatch[1]);
     stopStart = 1;
-  } else if (GRADIENT_KEYWORD_ANGLES[first]) {
+  } else if (first in GRADIENT_KEYWORD_ANGLES) {
     angleDeg = GRADIENT_KEYWORD_ANGLES[first];
     stopStart = 1;
   }

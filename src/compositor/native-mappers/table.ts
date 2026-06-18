@@ -2,6 +2,7 @@ import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
 import { pxToFontSz } from '../../coords.js';
 import { XML_ATTR_NAME } from '../../pptx/xml-attrs.js';
 import { boundsFromPx } from '../../pptx/sp-tree.js';
+import { xfrm } from '../../pptx/shapes.js';
 import type { EmuBounds } from '../../pptx/shapes.js';
 import type { TextRun } from '../../text/measure.js';
 import { isTableCellRun } from '../../text/table-text.js';
@@ -29,14 +30,6 @@ export interface TableStructure {
   cells: TableCellData[];
   colWidths?: number[];
   rowHeights?: number[];
-}
-
-function xfrm(bounds: EmuBounds): XElement {
-  return new XElement(
-    A.xfrm,
-    new XElement(A.off, new XAttribute('x', String(bounds.x)), new XAttribute('y', String(bounds.y))),
-    new XElement(A.ext, new XAttribute('cx', String(bounds.cx)), new XAttribute('cy', String(bounds.cy))),
-  );
 }
 
 function cellFill(isHeader: boolean, highlighted: boolean): XElement {
