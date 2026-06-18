@@ -1,3 +1,4 @@
+import { validateFile } from '@xarsh/ooxml-validator';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -32,6 +33,8 @@ const REQUIRED_OVERRIDE_CONTENT_TYPES = new Map([
 const INVALID_ATTR_MARKER = 'NoNamespace=';
 
 export interface ValidatePptxOptions {
+  /** When true, run OOXML XSD schema validation via @xarsh/ooxml-validator. Default: true. */
+  xsdValidation?: boolean;
   /** When true, run LibreOffice headless PDF export if soffice is available. */
   libreOfficeSmokeTest?: boolean;
 }
@@ -395,6 +398,26 @@ async function resolveSoffice(): Promise<string | null> {
   return null;
 }
 
+function formatXsdErrors(errors: Array<{ description?: string; path?: string }>): string {
+  const preview = errors.slice(0, 3).map((error) => {
+    const where = error.path ? ` (${error.path})` : '';
+    return `${error.description ?? 'unknown schema error'}${where}`;
+  });
+  const suffix = errors.length > 3 ? `; and ${errors.length - 3} more` : '';
+  return `OOXML schema validation failed: ${preview.join('; ')}${suffix}`;
+}
+
+async function verifyXsdSchema(filePath: string): Promise<ValidatePptxResult> {
+  try {
+    const result = await validateFile(filePath);
+    if (result.ok) return { ok: true };
+    return { ok: false, message: formatXsdErrors(result.errors) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, message: `OOXML schema validation unavailable: ${message}` };
+  }
+}
+
 async function libreOfficeSmokeTest(filePath: string): Promise<ValidatePptxResult> {
   const soffice = await resolveSoffice();
   if (!soffice) {
@@ -446,6 +469,8 @@ export async function validatePptxOutput(
     return { ok: false, message: `failed to list package parts: ${message}` };
   }
 
+  const xsdValidation = options.xsdValidation !== false;
+
   const checks: Array<() => Promise<ValidatePptxResult> | ValidatePptxResult> = [
     () => verifyRequiredParts(entries),
     () => verifyContentTypes(filePath, entries),
@@ -454,6 +479,10 @@ export async function validatePptxOutput(
     () => verifyPresentationSlideIds(filePath),
     () => reopenWithOpenXml(filePath),
   ];
+
+  if (xsdValidation) {
+    checks.push(() => verifyXsdSchema(filePath));
+  }
 
   if (options.libreOfficeSmokeTest) {
     checks.push(() => libreOfficeSmokeTest(filePath));

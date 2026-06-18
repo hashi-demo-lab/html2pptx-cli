@@ -8,6 +8,8 @@ import { screenshotStage } from '../browser/capture.js';
 import { BrowserSession } from '../browser/context.js';
 import { prepareExportEnvironment } from '../browser/export-prep.js';
 import { navigateToSlide } from '../browser/slide-nav.js';
+import { withSlideRetry } from '../convert/pipeline.js';
+import { getLogger } from '../logging/logger.js';
 import { renderPptxToPngs } from '../render/pptx-to-png.js';
 import { type DiffReport, type SlideDiffResult, buildDiffReport } from './report.js';
 
@@ -35,6 +37,7 @@ export interface FullSlideDiffOptions {
   threshold?: number;
   maxDiffPixelRatio?: number;
   keepDir?: string;
+  allowNetwork?: boolean;
 }
 
 export interface FullSlideDiffInput {
@@ -105,8 +108,13 @@ export function comparePngBuffers(
   };
 }
 
-async function captureBrowserReferencePngs(htmlPath: string, slideCount: number): Promise<Buffer[]> {
-  const session = new BrowserSession();
+async function captureBrowserReferencePngs(
+  htmlPath: string,
+  slideCount: number,
+  options: { allowNetwork?: boolean } = {},
+): Promise<Buffer[]> {
+  const log = getLogger().child({ component: 'full-slide-diff' });
+  const session = new BrowserSession({ allowNetwork: options.allowNetwork });
   const resolvedHtml = path.resolve(htmlPath);
   const inputDir = path.dirname(resolvedHtml);
 
@@ -117,9 +125,37 @@ async function captureBrowserReferencePngs(htmlPath: string, slideCount: number)
     const buffers: Buffer[] = [];
 
     for (let slideNumber = 1; slideNumber <= slideCount; slideNumber++) {
-      await navigateToSlide(session.page, deckUrl, slideNumber);
-      await prepareExportEnvironment(session.page);
-      buffers.push(await screenshotStage(session.page));
+      let png: Buffer | undefined;
+      const slideLog = log.child({ slide: slideNumber, slideCount });
+      const started = Date.now();
+
+      await withSlideRetry(
+        async () => {
+          await navigateToSlide(session.page, deckUrl, slideNumber);
+          await prepareExportEnvironment(session.page);
+          png = await screenshotStage(session.page);
+        },
+        {
+          onRetry: ({ attempt, delayMs, error }) => {
+            slideLog.warn(
+              {
+                attempt,
+                delayMs,
+                err: error instanceof Error ? error.message : String(error),
+              },
+              'transient browser failure, retrying slide capture',
+            );
+          },
+          recycleBrowser: async () => {
+            slideLog.warn({}, 'recycling browser session after repeated failures');
+            await session.recycle();
+            await session.setupFileSandbox(inputDir);
+          },
+        },
+      );
+
+      slideLog.info({ durationMs: Date.now() - started }, 'browser reference captured');
+      buffers.push(png!);
     }
 
     return buffers;
@@ -153,7 +189,9 @@ export async function runFullSlideDiff(
   await fs.mkdir(workDir, { recursive: true });
   await fs.mkdir(pptxRenderDir, { recursive: true });
 
-  const browserPngs = await captureBrowserReferencePngs(htmlPath, slideNames.length);
+  const browserPngs = await captureBrowserReferencePngs(htmlPath, slideNames.length, {
+    allowNetwork: options.allowNetwork,
+  });
   const pptxPngPaths = await renderPptxToPngs(pptxPath, pptxRenderDir);
 
   if (pptxPngPaths.length !== slideNames.length) {
@@ -204,7 +242,10 @@ export async function runFullSlideDiff(
 
   if (!keepDir) {
     await fs.rm(workDir, { recursive: true, force: true }).catch((err) => {
-      console.debug(`diff: cleanup failed for ${workDir}: ${(err as Error).message}`);
+      getLogger().child({ component: 'full-slide-diff' }).debug(
+        { workDir, err: (err as Error).message },
+        'cleanup failed',
+      );
     });
   }
 

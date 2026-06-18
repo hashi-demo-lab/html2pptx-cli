@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../coords.js';
+import { getLogger } from '../logging/logger.js';
 import { defaultTemplatePath } from '../pptx/template.js';
 
 const execFileAsync = promisify(execFile);
@@ -91,7 +92,10 @@ async function resolveFromCandidates(
       if (resolved && (await checkExecutable(resolved)) === 'ok') return resolved;
     } catch (err) {
       if (!isEnoent(err)) {
-        console.debug(`which ${candidate} failed: ${(err as Error).message}`);
+        getLogger().child({ component: 'pptx-to-png', candidate }).debug(
+          { err: (err as Error).message },
+          'which lookup failed',
+        );
       }
     }
   }

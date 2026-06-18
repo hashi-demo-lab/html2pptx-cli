@@ -2,12 +2,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { runFullSlideDiff } from '../diff/full-slide.js';
 import { formatReportSummary, writeDiffReport } from '../diff/report.js';
+import { getLogger } from '../logging/logger.js';
 import { isRendererAvailable } from '../render/pptx-to-png.js';
 import { EXIT_CODES } from './exit-codes.js';
 
 export interface DiffOptions {
   threshold?: string;
   keep?: string;
+  allowNetwork?: boolean;
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -25,45 +27,45 @@ export async function runDiffCommand(
   pptx: string,
   options: DiffOptions,
 ): Promise<number> {
+  const log = getLogger().child({ component: 'diff' });
   const htmlPath = path.resolve(html);
   const pptxPath = path.resolve(pptx);
 
   if (!(await fileExists(htmlPath))) {
-    console.error(`diff: HTML file not found: ${htmlPath}`);
+    log.error({ htmlPath }, 'HTML file not found');
     return EXIT_CODES.CONTRACT;
   }
 
   if (!(await fileExists(pptxPath))) {
-    console.error(`diff: PPTX file not found: ${pptxPath}`);
+    log.error({ pptxPath }, 'PPTX file not found');
     return EXIT_CODES.CONTRACT;
   }
 
   const maxDiffPixelRatio = Number.parseFloat(options.threshold ?? '0.01');
   if (Number.isNaN(maxDiffPixelRatio) || maxDiffPixelRatio < 0) {
-    console.error('diff: invalid --threshold value (expected non-negative number)');
+    log.error({ threshold: options.threshold }, 'invalid --threshold value (expected non-negative number)');
     return EXIT_CODES.CONTRACT;
   }
 
   if (!(await isRendererAvailable())) {
-    console.error(
-      'diff: PPTX renderer unavailable. Install LibreOffice (soffice) and Ghostscript (gs).',
-    );
-    console.error('  macOS: brew install --cask libreoffice && brew install ghostscript');
-    console.error('  Linux: apt install libreoffice ghostscript');
+    log.error({}, 'PPTX renderer unavailable');
+    log.error({}, 'Install LibreOffice (soffice) and Ghostscript (gs)');
+    log.error({}, 'macOS: brew install --cask libreoffice && brew install ghostscript');
+    log.error({}, 'Linux: apt install libreoffice ghostscript');
     return EXIT_CODES.BROWSER;
   }
 
   try {
     const report = await runFullSlideDiff(
       { htmlPath, pptxPath },
-      { maxDiffPixelRatio, keepDir: options.keep },
+      { maxDiffPixelRatio, keepDir: options.keep, allowNetwork: options.allowNetwork },
     );
 
-    console.log(formatReportSummary(report));
+    log.info({ pass: report.pass, slideCount: report.slides.length }, formatReportSummary(report));
 
     if (options.keep) {
       await writeDiffReport(report, options.keep);
-      console.log(`Artifacts written to ${path.resolve(options.keep)}`);
+      log.info({ keepDir: path.resolve(options.keep) }, 'artifacts written');
     }
 
     return report.pass ? EXIT_CODES.SUCCESS : EXIT_CODES.DIFF;
@@ -71,16 +73,16 @@ export async function runDiffCommand(
     const message = err instanceof Error ? err.message : String(err);
 
     if (/LibreOffice|soffice|Ghostscript|\bgs\b/i.test(message)) {
-      console.error(message);
+      log.error({ err: message }, 'diff failed');
       return EXIT_CODES.BROWSER;
     }
 
     if (/Deck contract|no <section class="slide">/i.test(message)) {
-      console.error(message);
+      log.error({ err: message }, 'diff failed');
       return EXIT_CODES.CONTRACT;
     }
 
-    console.error(message);
+    log.error({ err: message }, 'diff failed');
     return EXIT_CODES.CONVERSION;
   }
 }

@@ -12,6 +12,8 @@ export interface TextBoxOptions {
   fontSizePx?: number;
   color?: RgbColor;
   bold?: boolean;
+  align?: string;
+  typeface?: string;
   name?: string;
 }
 
@@ -126,6 +128,30 @@ function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOption
   if (options.bold) {
     rPrAttrs.push(new XAttribute('b', '1'));
   }
+  const rPrChildren = [
+    ...rPrAttrs,
+    ...(options.typeface ? [new XElement(A.latin, new XAttribute(NoNamespace.typeface, options.typeface))] : []),
+    new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(color)))),
+  ];
+  const align = options.align === 'center'
+    ? 'ctr'
+    : options.align === 'right' || options.align === 'end'
+      ? 'r'
+      : options.align === 'justify'
+        ? 'just'
+        : undefined;
+  const paragraphChildren: XElement[] = [];
+  if (align) {
+    paragraphChildren.push(new XElement(A.pPr, new XAttribute('algn', align)));
+  }
+  paragraphChildren.push(
+    new XElement(
+      A.r,
+      new XElement(A.rPr, ...rPrChildren),
+      new XElement(A.t, options.text),
+    ),
+    new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),
+  );
 
   return new XElement(
     P.sp,
@@ -151,20 +177,20 @@ function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOption
     ),
     new XElement(
       P.txBody,
-      new XElement(A.bodyPr, new XAttribute('wrap', 'none'), new XAttribute('rtlCol', '0'), new XAttribute('anchor', 't')),
+      new XElement(
+        A.bodyPr,
+        new XAttribute('wrap', 'none'),
+        new XAttribute('rtlCol', '0'),
+        new XAttribute('anchor', 't'),
+        new XAttribute('lIns', '0'),
+        new XAttribute('tIns', '0'),
+        new XAttribute('rIns', '0'),
+        new XAttribute('bIns', '0'),
+      ),
       new XElement(A.lstStyle),
       new XElement(
         A.p,
-        new XElement(
-          A.r,
-          new XElement(
-            A.rPr,
-            ...rPrAttrs,
-            new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(color)))),
-          ),
-          new XElement(A.t, options.text),
-        ),
-        new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),
+        ...paragraphChildren,
       ),
     ),
   );

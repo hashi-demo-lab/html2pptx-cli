@@ -17,6 +17,7 @@ export interface TextRun {
   color: string;
   align: string;
   transform: string;
+  fontFamily?: string;
   tag?: string;
   /** Maps to data-html2pptx-measured on the source DOM element */
   idx?: number;
@@ -96,7 +97,7 @@ export async function measureSlideText(
       const runs: Array<{
         t: string; x: number; y: number; w: number; h: number;
         size: number; weight: string; color: string; align: string; transform: string;
-        tag?: string; idx?: number;
+        fontFamily?: string; tag?: string; idx?: number;
       }> = [];
       let runIdx = 0;
 
@@ -109,6 +110,14 @@ export async function measureSlideText(
           ? (cs.fill && cs.fill !== 'none' ? cs.fill : cs.color)
           : cs.color;
         if (parseAlpha(color) < minA) return;
+        const svgAnchor = el.localName === 'text'
+          ? ((el as SVGTextElement).getAttribute('text-anchor') || (cs as unknown as { textAnchor?: string }).textAnchor)
+          : undefined;
+        const align = svgAnchor === 'middle'
+          ? 'center'
+          : svgAnchor === 'end'
+            ? 'right'
+            : cs.textAlign;
 
         el.setAttribute('data-html2pptx-measured', String(runIdx));
         runs.push({
@@ -120,8 +129,9 @@ export async function measureSlideText(
           size: parseFloat(cs.fontSize),
           weight: cs.fontWeight,
           color,
-          align: cs.textAlign,
+          align,
           transform: cs.textTransform,
+          fontFamily: cs.fontFamily,
           tag: el.localName,
           idx: runIdx,
         });

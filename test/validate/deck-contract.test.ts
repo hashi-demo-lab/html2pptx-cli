@@ -119,4 +119,92 @@ describe('deck contract', () => {
     await fs.unlink(linkTarget);
     await fs.rm(outside, { force: true });
   });
+
+  it('rejects url() in linked stylesheet pointing outside inputDir', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'deck-contract-'));
+    tmpDirs.push(dir);
+    await fs.mkdir(path.join(dir, 'styles'));
+    await fs.writeFile(
+      path.join(dir, 'styles', 'main.css'),
+      `.hero { background-image: url('../../outside.png'); }`,
+    );
+    const file = path.join(dir, 'linked-css-escape.html');
+    await fs.writeFile(
+      file,
+      `<html><head><link rel="stylesheet" href="styles/main.css"></head>
+       <body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/escapes deck directory/);
+  });
+
+  it('rejects broken url() in linked stylesheet', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'deck-contract-'));
+    tmpDirs.push(dir);
+    await fs.mkdir(path.join(dir, 'styles'));
+    await fs.writeFile(
+      path.join(dir, 'styles', 'main.css'),
+      `.hero { background-image: url('./missing.png'); }`,
+    );
+    const file = path.join(dir, 'linked-css-broken.html');
+    await fs.writeFile(
+      file,
+      `<html><head><link rel="stylesheet" href="styles/main.css"></head>
+       <body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/broken asset reference/);
+  });
+
+  it('accepts relative url() in linked stylesheet', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'deck-contract-'));
+    tmpDirs.push(dir);
+    await fs.mkdir(path.join(dir, 'styles'));
+    await fs.writeFile(path.join(dir, 'styles', 'logo.png'), 'png-data');
+    await fs.writeFile(
+      path.join(dir, 'styles', 'main.css'),
+      `.hero { background-image: url('./logo.png'); }`,
+    );
+    const file = path.join(dir, 'linked-css-valid.html');
+    await fs.writeFile(
+      file,
+      `<html><head><link rel="stylesheet" href="styles/main.css"></head>
+       <body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div></body></html>`,
+    );
+    const result = await validateDeckContract(file);
+    expect(result.slideCount).toBe(1);
+  });
+
+  it('rejects @import in linked stylesheet pointing outside inputDir', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'deck-contract-'));
+    tmpDirs.push(dir);
+    await fs.mkdir(path.join(dir, 'styles'));
+    await fs.writeFile(path.join(dir, 'styles', 'main.css'), `@import url('../../outside.css');`);
+    const file = path.join(dir, 'linked-css-import-escape.html');
+    await fs.writeFile(
+      file,
+      `<html><head><link rel="stylesheet" href="styles/main.css"></head>
+       <body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div></body></html>`,
+    );
+    await expect(validateDeckContract(file)).rejects.toThrow(/escapes deck directory/);
+  });
+
+  it('validates assets referenced via @import chain in linked stylesheets', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'deck-contract-'));
+    tmpDirs.push(dir);
+    await fs.mkdir(path.join(dir, 'styles'));
+    await fs.writeFile(path.join(dir, 'styles', 'logo.png'), 'png-data');
+    await fs.writeFile(path.join(dir, 'styles', 'fonts.css'), `@import './theme.css';`);
+    await fs.writeFile(
+      path.join(dir, 'styles', 'theme.css'),
+      `.brand { background-image: url('./logo.png'); }`,
+    );
+    await fs.writeFile(path.join(dir, 'styles', 'main.css'), `@import './fonts.css';`);
+    const file = path.join(dir, 'linked-css-import-chain.html');
+    await fs.writeFile(
+      file,
+      `<html><head><link rel="stylesheet" href="styles/main.css"></head>
+       <body><div id="stage" style="width:1280px;height:720px"><section class="slide"></section></div></body></html>`,
+    );
+    const result = await validateDeckContract(file);
+    expect(result.slideCount).toBe(1);
+  });
 });

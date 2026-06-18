@@ -9,3 +9,5 @@ out/
 !templates/blank-16x9.pptx
 /tmp/
 .worktrees/
+.html2pptx-cache/
+diff-artifacts/

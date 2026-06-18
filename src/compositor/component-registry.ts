@@ -175,6 +175,42 @@ export const COMPONENT_REGISTRY: RegistryEntry[] = [
     strategy: 'hybrid',
     mapper: mapLayoutGrid,
   },
+  {
+    id: 'findings-recs',
+    classPattern: 'findings-recs',
+    strategy: 'hybrid',
+    mapper: mapLayoutGrid,
+  },
+  {
+    id: 'takeaway',
+    classPattern: 'takeaway',
+    strategy: 'hybrid',
+    mapper: mapLayoutGrid,
+  },
+  {
+    id: 'split-summary',
+    classPattern: 'split-summary',
+    strategy: 'hybrid',
+    mapper: mapLayoutGrid,
+  },
+  {
+    id: 'pillar-list',
+    classPattern: 'pillar-list',
+    strategy: 'hybrid',
+    mapper: mapLayoutGrid,
+  },
+  {
+    id: 'before-after',
+    classPattern: 'before-after',
+    strategy: 'hybrid',
+    mapper: mapLayoutGrid,
+  },
+  {
+    id: 'outcome-row',
+    classPattern: 'outcome-row',
+    strategy: 'hybrid',
+    mapper: mapLayoutGrid,
+  },
 ];
 
 function classMatches(pattern: string | RegExp, classes: string[]): boolean {

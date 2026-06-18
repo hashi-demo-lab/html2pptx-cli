@@ -12,7 +12,52 @@ export interface ParsedCssColor {
 
 /** Parse rgb()/rgba() CSS color strings (Pickles export-pptx.mjs toHex/alpha pattern). */
 export function parseCssColor(color: string): ParsedCssColor {
-  const m = (color || '').match(/rgba?\(([^)]+)\)/);
+  const raw = (color || '').trim();
+  const hex = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (hex) {
+    const value = hex[1];
+    const expanded = value.length === 3
+      ? value.split('').map((ch) => `${ch}${ch}`).join('')
+      : value;
+    return {
+      r: parseInt(expanded.slice(0, 2), 16),
+      g: parseInt(expanded.slice(2, 4), 16),
+      b: parseInt(expanded.slice(4, 6), 16),
+      alpha: 1,
+    };
+  }
+
+  const hsl = raw.match(/hsla?\(([^)]+)\)/i);
+  if (hsl) {
+    const parts = hsl[1].split(',').map((v) => v.trim());
+    const h = parseFloat(parts[0] ?? '0');
+    const s = parseFloat((parts[1] ?? '0').replace('%', '')) / 100;
+    const l = parseFloat((parts[2] ?? '0').replace('%', '')) / 100;
+    const alpha = parts.length >= 4 ? parseFloat(parts[3] ?? '1') : 1;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const hp = ((((h % 360) + 360) % 360) / 60);
+    const x = c * (1 - Math.abs((hp % 2) - 1));
+    const [rp, gp, bp] = hp < 1
+      ? [c, x, 0]
+      : hp < 2
+        ? [x, c, 0]
+        : hp < 3
+          ? [0, c, x]
+          : hp < 4
+            ? [0, x, c]
+            : hp < 5
+              ? [x, 0, c]
+              : [c, 0, x];
+    const m = l - c / 2;
+    return {
+      r: Math.round((rp + m) * 255),
+      g: Math.round((gp + m) * 255),
+      b: Math.round((bp + m) * 255),
+      alpha,
+    };
+  }
+
+  const m = raw.match(/rgba?\(([^)]+)\)/);
   if (!m) {
     return { r: 22, g: 22, b: 22, alpha: 1 };
   }
@@ -23,6 +68,12 @@ export function parseCssColor(color: string): ParsedCssColor {
     b: Math.round(Math.max(0, Math.min(255, parts[2] ?? 0))),
     alpha: parts.length >= 4 ? (parts[3] ?? 1) : 1,
   };
+}
+
+function firstFontFamily(fontFamily: string | undefined): string | undefined {
+  const first = fontFamily?.split(',')[0]?.trim();
+  if (!first) return undefined;
+  return first.replace(/^["']|["']$/g, '');
 }
 
 /** Apply R8 uppercase transform to run text. */
@@ -45,6 +96,8 @@ export function textRunToOptions(run: TextRun): TextBoxOptions {
     fontSizePx: run.size,
     color: { r, g, b },
     bold: parseInt(run.weight, 10) >= 600,
+    align: run.align,
+    typeface: firstFontFamily(run.fontFamily),
     name: run.tag ? `Text ${run.tag}` : undefined,
   };
 }

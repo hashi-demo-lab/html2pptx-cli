@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { appendTextRuns } from '../../src/text/textbox.js';
+import { appendTextRuns, parseCssColor, textRunToOptions } from '../../src/text/textbox.js';
 import type { MeasureResult } from '../../src/text/measure.js';
 import { SpTreeBuilder } from '../../src/pptx/sp-tree.js';
 
@@ -22,5 +22,33 @@ describe('appendTextRuns', () => {
 
     appendTextRuns(builder, result);
     expect(appended).toEqual(['Heading']);
+  });
+});
+
+describe('textRunToOptions', () => {
+  it('maps alignment, font family, and non-rgb colors', () => {
+    const opts = textRunToOptions({
+      t: 'Centered',
+      x: 0,
+      y: 0,
+      w: 100,
+      h: 20,
+      size: 16,
+      weight: '600',
+      color: '#0f62fe',
+      align: 'center',
+      transform: 'none',
+      fontFamily: '"IBM Plex Sans", Arial, sans-serif',
+      tag: 'text',
+    });
+
+    expect(opts.align).toBe('center');
+    expect(opts.typeface).toBe('IBM Plex Sans');
+    expect(opts.color).toEqual({ r: 15, g: 98, b: 254 });
+    expect(opts.bold).toBe(true);
+  });
+
+  it('parses hsl colors', () => {
+    expect(parseCssColor('hsl(210, 100%, 50%)')).toMatchObject({ r: 0, g: 128, b: 255, alpha: 1 });
   });
 });

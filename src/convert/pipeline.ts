@@ -3,7 +3,7 @@ import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { PmlPackage, PmlPart } from 'openxmlsdkts';
-import { BrowserSession } from '../browser/context.js';
+import { BrowserSession, type BrowserSessionOptions } from '../browser/context.js';
 import { prepareExportEnvironment } from '../browser/export-prep.js';
 import { navigateToSlide } from '../browser/slide-nav.js';
 import { convertSlide } from '../compositor/assemble.js';
@@ -19,12 +19,20 @@ import { DeckContractError, validateDeckContract } from '../validate/deck-contra
 import { EXIT_CODES } from '../cli/exit-codes.js';
 import type { ConvertOptions } from '../cli/convert-command.js';
 import { isTransientSlideError } from '../cli/errors.js';
+import { getLogger } from '../logging/logger.js';
 import { isRendererAvailable } from '../render/pptx-to-png.js';
+
+/** Recycle browser context every N slides during long decks (0 disables). */
+export const DEFAULT_CONTEXT_RECYCLE_INTERVAL = 10;
 
 export interface ConvertPipelineOptions extends ConvertOptions {
   onProgress?: (message: string) => void;
   /** Cap per-layer LibreOffice diff work (ms); lower values speed integration tests. */
   perLayerDiffTimeoutMs?: number;
+  /** Playwright browser channel (e.g. `'chromium'` for full Chrome headless). */
+  browserChannel?: BrowserSessionOptions['channel'];
+  /** Proactive browser recycle interval in slides (0 disables). */
+  contextRecycleInterval?: number;
 }
 
 /** Backoff delays (ms) between slide conversion retries. */
@@ -103,14 +111,15 @@ export async function runConvertPipeline(
   input: string,
   options: ConvertPipelineOptions = {},
 ): Promise<number> {
-  const log = options.onProgress ?? (() => {});
+  const log = getLogger().child({ component: 'convert' });
+  const progress = options.onProgress ?? (() => {});
 
   let contract;
   try {
     contract = await validateDeckContract(input);
   } catch (err) {
     if (err instanceof DeckContractError) {
-      console.error(err.message);
+      log.error({ err: err.message }, 'deck contract validation failed');
       return EXIT_CODES.CONTRACT;
     }
     throw err;
@@ -121,7 +130,7 @@ export async function runConvertPipeline(
     await fs.mkdir(path.dirname(outputPath), { recursive: true });
     await fs.access(path.dirname(outputPath), fsSync.constants.W_OK);
   } catch {
-    console.error(`convert: output path is not writable: ${outputPath}`);
+    log.error({ outputPath }, 'output path is not writable');
     return EXIT_CODES.CONVERSION;
   }
 
@@ -133,15 +142,21 @@ export async function runConvertPipeline(
   const pkg = await openTemplate();
   const presentation = await pkg.presentationPart();
   if (!presentation) {
-    console.error('convert: template missing presentation part');
+    log.error({}, 'template missing presentation part');
     return EXIT_CODES.CONVERSION;
   }
 
   const relAlloc = await RelationshipAllocator.fromPackage(pkg);
-  const session = new BrowserSession();
+  const session = new BrowserSession({
+    allowNetwork: options.allowNetwork,
+    channel: options.browserChannel,
+  });
   const deckUrl = session.resolveDeckUrl(contract.htmlPath, contract.inputDir);
+  const contextRecycleInterval = options.contextRecycleInterval ?? DEFAULT_CONTEXT_RECYCLE_INTERVAL;
 
   const convertOneSlide = async (slideNumber: number): Promise<void> => {
+    const slideLog = log.child({ slide: slideNumber, slideCount: contract.slideCount });
+    const started = Date.now();
     await navigateToSlide(session.page, deckUrl, slideNumber);
     await prepareExportEnvironment(session.page);
     await injectKnownContent(session.page);
@@ -153,13 +168,23 @@ export async function runConvertPipeline(
       workDir: path.join(workDir, `slide-${slideNumber}`),
       timeoutMs: options.perLayerDiffTimeoutMs,
       onLayerDecision: (d) => {
+        slideLog.debug(
+          {
+            layer: d.layerId,
+            outcome: d.outcome,
+            reason: d.reason,
+            diffPixelRatio: d.diffPixelRatio,
+          },
+          'layer decision',
+        );
         if (options.keep) {
-          log(`  layer ${d.layerId}: ${d.outcome}${d.reason ? ` (${d.reason})` : ''}`);
+          progress(`  layer ${d.layerId}: ${d.outcome}${d.reason ? ` (${d.reason})` : ''}`);
         }
       },
     });
 
     await builder.finalize();
+    slideLog.info({ durationMs: Date.now() - started }, 'slide converted');
   };
 
   try {
@@ -167,17 +192,38 @@ export async function runConvertPipeline(
     await session.setupFileSandbox(contract.inputDir);
 
     for (let slideNumber = 1; slideNumber <= contract.slideCount; slideNumber += 1) {
-      log(`Slide ${slideNumber}/${contract.slideCount}`);
+      progress(`Slide ${slideNumber}/${contract.slideCount}`);
       await withSlideRetry(() => convertOneSlide(slideNumber), {
-        onRetry: ({ attempt, delayMs }) => {
-          log(`  slide ${slideNumber}: transient failure, retry ${attempt} in ${delayMs}ms`);
+        onRetry: ({ attempt, delayMs, error }) => {
+          log.warn(
+            {
+              slide: slideNumber,
+              attempt,
+              delayMs,
+              err: error instanceof Error ? error.message : String(error),
+            },
+            'transient failure, retrying slide conversion',
+          );
+          progress(`  slide ${slideNumber}: transient failure, retry ${attempt} in ${delayMs}ms`);
         },
         recycleBrowser: async () => {
-          log(`  slide ${slideNumber}: recycling browser session`);
+          log.warn({ slide: slideNumber }, 'recycling browser session');
+          progress(`  slide ${slideNumber}: recycling browser session`);
           await session.recycle();
           await session.setupFileSandbox(contract.inputDir);
         },
       });
+
+      if (
+        contextRecycleInterval > 0
+        && slideNumber % contextRecycleInterval === 0
+        && slideNumber < contract.slideCount
+      ) {
+        log.info({ slide: slideNumber, interval: contextRecycleInterval }, 'proactive browser recycle');
+        progress(`  proactive browser recycle after slide ${slideNumber}`);
+        await session.recycle();
+        await session.setupFileSandbox(contract.inputDir);
+      }
     }
   } finally {
     await session.close();
@@ -186,49 +232,48 @@ export async function runConvertPipeline(
   try {
     await writePackage(pkg, outputPath);
   } catch (err) {
-    console.error(`convert: failed to write PPTX: ${(err as Error).message}`);
+    log.error({ err: (err as Error).message, outputPath }, 'failed to write PPTX');
     return EXIT_CODES.CONVERSION;
   }
 
   const validation = await validatePptxOutput(outputPath);
   if (!validation.ok) {
-    console.error(`convert: output PPTX failed validation: ${validation.message}`);
+    log.error({ err: validation.message, outputPath }, 'output PPTX failed validation');
     if (!options.keep) {
       await fs.rm(outputPath, { force: true }).catch(() => undefined);
     }
     return EXIT_CODES.CONVERSION;
   }
 
-  console.log(`Wrote ${outputPath}`);
+  log.info({ outputPath }, 'wrote PPTX');
 
   if (!options.keep) {
     await fs.rm(workDir, { recursive: true, force: true }).catch((err) => {
-      console.debug(`convert: cleanup failed for ${workDir}: ${(err as Error).message}`);
+      log.debug({ workDir, err: (err as Error).message }, 'cleanup failed');
     });
   }
 
   if (options.check) {
     const maxDiffPixelRatio = Number.parseFloat(options.threshold ?? '0.01');
     if (Number.isNaN(maxDiffPixelRatio) || maxDiffPixelRatio < 0) {
-      console.error('convert: invalid --threshold value (expected non-negative number)');
+      log.error({}, 'invalid --threshold value (expected non-negative number)');
       return EXIT_CODES.CONTRACT;
     }
 
     if (!(await isRendererAvailable())) {
-      console.error(
-        'convert --check: PPTX renderer unavailable. Install LibreOffice (soffice) and Ghostscript (gs).',
-      );
-      console.error('  macOS: brew install --cask libreoffice && brew install ghostscript');
-      console.error('  Linux: apt install libreoffice ghostscript');
+      log.error({}, 'PPTX renderer unavailable for --check');
+      log.error({}, 'Install LibreOffice (soffice) and Ghostscript (gs)');
+      log.error({}, 'macOS: brew install --cask libreoffice && brew install ghostscript');
+      log.error({}, 'Linux: apt install libreoffice ghostscript');
       return EXIT_CODES.BROWSER;
     }
 
     try {
       const report = await runFullSlideDiff(
         { htmlPath: contract.htmlPath, pptxPath: outputPath },
-        { maxDiffPixelRatio, keepDir: options.keep },
+        { maxDiffPixelRatio, keepDir: options.keep, allowNetwork: options.allowNetwork },
       );
-      console.log(formatReportSummary(report));
+      log.info({ pass: report.pass, slideCount: report.slides.length }, formatReportSummary(report));
       if (options.keep) {
         await writeDiffReport(report, options.keep);
       }
@@ -238,10 +283,10 @@ export async function runConvertPipeline(
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (/LibreOffice|soffice|Ghostscript|\bgs\b/i.test(message)) {
-        console.error(`convert --check failed: ${message}`);
+        log.error({ err: message }, '--check failed');
         return EXIT_CODES.BROWSER;
       }
-      console.error(`convert --check failed: ${message}`);
+      log.error({ err: message }, '--check failed');
       return EXIT_CODES.DIFF;
     }
   }
