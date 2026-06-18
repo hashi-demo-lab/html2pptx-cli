@@ -1,0 +1,52 @@
+{
+  "name": "html2pptx-cli",
+  "version": "0.1.0",
+  "description": "Convert deck-shaped HTML to editable PowerPoint with layered compositor",
+  "type": "module",
+  "bin": {
+    "html2pptx": "./bin/html2pptx"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "templates"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "seed-template": "node scripts/seed-template.mjs",
+    "postinstall": "playwright install chromium || true"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "commander": "^13.1.0",
+    "openxmlsdkts": "^1.0.11",
+    "pixelmatch": "^7.1.0",
+    "playwright": "^1.51.0",
+    "pngjs": "^7.0.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/pngjs": "^6.0.5",
+    "pptxgenjs": "^3.12.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  },
+  "keywords": [
+    "html",
+    "pptx",
+    "powerpoint",
+    "cli",
+    "converter"
+  ],
+  "license": "MIT"
+}
