@@ -1,0 +1,215 @@
+import * as cheerio from 'cheerio';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import pixelmatch from 'pixelmatch';
+import { PNG } from 'pngjs';
+import { screenshotStage } from '../browser/capture.js';
+import { BrowserSession } from '../browser/context.js';
+import { prepareExportEnvironment } from '../browser/export-prep.js';
+import { navigateToSlide } from '../browser/slide-nav.js';
+import { renderPptxToPngs } from '../render/pptx-to-png.js';
+import { type DiffReport, type SlideDiffResult, buildDiffReport } from './report.js';
+
+/** KTD10 per-pixel color tolerance */
+export const DEFAULT_PIXELMATCH_THRESHOLD = 0.1;
+
+/** KTD10 full-slide gate: max fraction of differing pixels */
+export const DEFAULT_MAX_DIFF_PIXEL_RATIO = 0.01;
+
+export interface ComparePngOptions {
+  threshold?: number;
+  maxDiffPixelRatio?: number;
+  includeDiffImage?: boolean;
+}
+
+export interface ComparePngResult {
+  pass: boolean;
+  diffPixels: number;
+  totalPixels: number;
+  diffPixelRatio: number;
+  diffPng?: Buffer;
+}
+
+export interface FullSlideDiffOptions {
+  threshold?: number;
+  maxDiffPixelRatio?: number;
+  keepDir?: string;
+}
+
+export interface FullSlideDiffInput {
+  htmlPath: string;
+  pptxPath: string;
+}
+
+function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/&amp;/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'slide';
+}
+
+/** Parse `data-name` from each `<section class="slide">` in deck HTML */
+export function parseSlideNamesFromHtml(html: string): string[] {
+  const $ = cheerio.load(html);
+  const names: string[] = [];
+  $('section.slide').each((_, el) => {
+    const name = $(el).attr('data-name');
+    names.push(name ?? `slide-${names.length + 1}`);
+  });
+  return names;
+}
+
+/** Compare two PNG buffers with pixelmatch (KTD10 two-knob gate) */
+export function comparePngBuffers(
+  reference: Buffer,
+  actual: Buffer,
+  options: ComparePngOptions = {},
+): ComparePngResult {
+  const img1 = PNG.sync.read(reference);
+  const img2 = PNG.sync.read(actual);
+  const threshold = options.threshold ?? DEFAULT_PIXELMATCH_THRESHOLD;
+  const maxDiffPixelRatio = options.maxDiffPixelRatio ?? DEFAULT_MAX_DIFF_PIXEL_RATIO;
+
+  if (img1.width !== img2.width || img1.height !== img2.height) {
+    const totalPixels = Math.max(img1.width * img1.height, img2.width * img2.height);
+    return {
+      pass: false,
+      diffPixels: totalPixels,
+      totalPixels,
+      diffPixelRatio: 1,
+    };
+  }
+
+  const { width, height } = img1;
+  const totalPixels = width * height;
+  const diff = options.includeDiffImage ? new PNG({ width, height }) : null;
+  const diffPixels = pixelmatch(
+    img1.data,
+    img2.data,
+    diff?.data ?? undefined,
+    width,
+    height,
+    { threshold },
+  );
+  const diffPixelRatio = totalPixels === 0 ? 0 : diffPixels / totalPixels;
+
+  return {
+    pass: diffPixelRatio <= maxDiffPixelRatio,
+    diffPixels,
+    totalPixels,
+    diffPixelRatio,
+    diffPng: diff ? PNG.sync.write(diff) : undefined,
+  };
+}
+
+async function captureBrowserReferencePngs(htmlPath: string, slideCount: number): Promise<Buffer[]> {
+  const session = new BrowserSession();
+  const resolvedHtml = path.resolve(htmlPath);
+  const inputDir = path.dirname(resolvedHtml);
+
+  try {
+    await session.launch();
+    const deckUrl = session.resolveDeckUrl(resolvedHtml, inputDir);
+    const buffers: Buffer[] = [];
+
+    for (let slideNumber = 1; slideNumber <= slideCount; slideNumber++) {
+      await navigateToSlide(session.page, deckUrl, slideNumber);
+      await prepareExportEnvironment(session.page);
+      buffers.push(await screenshotStage(session.page));
+    }
+
+    return buffers;
+  } finally {
+    await session.close();
+  }
+}
+
+/**
+ * Full-slide visual diff: browser reference PNGs (U2) vs PPTX renders (U3.5).
+ * Returns a per-slide pass/fail report; writes artifacts when `keepDir` is set.
+ */
+export async function runFullSlideDiff(
+  input: FullSlideDiffInput,
+  options: FullSlideDiffOptions = {},
+): Promise<DiffReport> {
+  const htmlPath = path.resolve(input.htmlPath);
+  const pptxPath = path.resolve(input.pptxPath);
+  const threshold = options.threshold ?? DEFAULT_PIXELMATCH_THRESHOLD;
+  const maxDiffPixelRatio = options.maxDiffPixelRatio ?? DEFAULT_MAX_DIFF_PIXEL_RATIO;
+  const keepDir = options.keepDir;
+
+  const html = await fs.readFile(htmlPath, 'utf8');
+  const slideNames = parseSlideNamesFromHtml(html);
+  if (slideNames.length === 0) {
+    throw new Error('Deck contract violation: no <section class="slide"> elements found');
+  }
+
+  const workDir = keepDir ?? (await fs.mkdtemp(path.join(os.tmpdir(), 'html2pptx-diff-')));
+  const pptxRenderDir = path.join(workDir, 'pptx');
+  await fs.mkdir(workDir, { recursive: true });
+  await fs.mkdir(pptxRenderDir, { recursive: true });
+
+  const browserPngs = await captureBrowserReferencePngs(htmlPath, slideNames.length);
+  const pptxPngPaths = await renderPptxToPngs(pptxPath, pptxRenderDir);
+
+  if (pptxPngPaths.length !== slideNames.length) {
+    throw new Error(
+      `Slide count mismatch: HTML has ${slideNames.length} slides, PPTX rendered ${pptxPngPaths.length}`,
+    );
+  }
+
+  const slides: SlideDiffResult[] = [];
+
+  for (let i = 0; i < slideNames.length; i++) {
+    const index = i + 1;
+    const name = slideNames[i];
+    const pptxPng = await fs.readFile(pptxPngPaths[i]);
+    const compare = comparePngBuffers(browserPngs[i], pptxPng, {
+      threshold,
+      maxDiffPixelRatio,
+      includeDiffImage: Boolean(keepDir),
+    });
+
+    const slidePrefix = `slide-${String(index).padStart(2, '0')}-${slugify(name)}`;
+    const artifactPaths = keepDir
+      ? {
+          browserPng: path.join(keepDir, `${slidePrefix}-browser.png`),
+          pptxPng: path.join(keepDir, `${slidePrefix}-pptx.png`),
+          diffPng: compare.diffPng ? path.join(keepDir, `${slidePrefix}-diff.png`) : undefined,
+        }
+      : {};
+
+    if (keepDir) {
+      await fs.writeFile(artifactPaths.browserPng!, browserPngs[i]);
+      await fs.writeFile(artifactPaths.pptxPng!, pptxPng);
+      if (compare.diffPng && artifactPaths.diffPng) {
+        await fs.writeFile(artifactPaths.diffPng, compare.diffPng);
+      }
+    }
+
+    slides.push({
+      index,
+      name,
+      pass: compare.pass,
+      diffPixels: compare.diffPixels,
+      totalPixels: compare.totalPixels,
+      diffPixelRatio: compare.diffPixelRatio,
+      ...artifactPaths,
+    });
+  }
+
+  if (!keepDir) {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+
+  return buildDiffReport({
+    html: htmlPath,
+    pptx: pptxPath,
+    threshold,
+    maxDiffPixelRatio,
+    slides,
+  });
+}
