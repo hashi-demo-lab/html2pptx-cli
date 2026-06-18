@@ -88,7 +88,8 @@ async function resolveFromCandidates(
       continue;
     }
     try {
-      const { stdout } = await execFileAsync('which', [candidate], { timeout: 5_000 });
+      const lookupCmd = process.platform === 'win32' ? 'where' : 'which';
+      const { stdout } = await execFileAsync(lookupCmd, [candidate], { timeout: 5_000 });
       const resolved = stdout.trim().split('\n')[0];
       if (resolved && (await checkExecutable(resolved)) === 'ok') return resolved;
     } catch (err) {

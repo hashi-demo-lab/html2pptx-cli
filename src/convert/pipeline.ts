@@ -10,7 +10,7 @@ import { convertSlide } from '../compositor/assemble.js';
 import { runFullSlideDiff } from '../diff/full-slide.js';
 import { formatReportSummary, writeDiffReport } from '../diff/report.js';
 import { RelationshipAllocator } from '../pptx/relationships.js';
-import { addSlide, getFirstSlide } from '../pptx/slide.js';
+import { addSlide, getFirstSlide, resetSpTree } from '../pptx/slide.js';
 import { SpTreeBuilder } from '../pptx/sp-tree.js';
 import { openTemplate, writePackage } from '../pptx/template.js';
 import { validatePptxOutput } from '../pptx/validate-output.js';
@@ -131,6 +131,10 @@ export async function runConvertPipeline(
     throw err;
   }
 
+  // Track the temp sanitized HTML copy so it's always cleaned up on exit
+  // (success or failure), unless --keep is set. Never touch the user's original.
+  const sanitizedHtmlPath = contract.sanitizedHtmlPath;
+  try {
   const outputPath = await resolveOutputPath(contract.htmlPath, options.output);
   try {
     await fs.mkdir(path.dirname(outputPath), { recursive: true });
@@ -161,6 +165,18 @@ export async function runConvertPipeline(
   const deckUrl = session.resolveDeckUrl(deckHtmlPath, contract.inputDir);
   const contextRecycleInterval = options.contextRecycleInterval ?? DEFAULT_CONTEXT_RECYCLE_INTERVAL;
 
+  // Allocate each slide's part exactly once per slideNumber so a retried
+  // attempt reuses the same part instead of re-running addSlide (which would
+  // append a duplicate/orphan slide to p:sldIdLst and corrupt the deck).
+  const slidePartCache = new Map<number, PmlPart>();
+  const getOrAllocateSlidePart = async (slideNumber: number): Promise<PmlPart> => {
+    const cached = slidePartCache.get(slideNumber);
+    if (cached) return cached;
+    const part = await getSlidePartForIndex(pkg, presentation, relAlloc, slideNumber);
+    slidePartCache.set(slideNumber, part);
+    return part;
+  };
+
   const convertOneSlide = async (slideNumber: number): Promise<void> => {
     const slideLog = log.child({ slide: slideNumber, slideCount: contract.slideCount });
     const started = Date.now();
@@ -168,7 +184,11 @@ export async function runConvertPipeline(
     await prepareExportEnvironment(session.page);
     await injectKnownContent(session.page);
 
-    const slidePart = await getSlidePartForIndex(pkg, presentation, relAlloc, slideNumber);
+    const slidePart = await getOrAllocateSlidePart(slideNumber);
+    // Reset to a blank scaffold at the start of every attempt so a retry after a
+    // partial failure starts clean (no double-appended shapes/pictures); the
+    // freshly-created builder re-seeds its shape-id allocator from the empty tree.
+    await resetSpTree(slidePart);
     const builder = await SpTreeBuilder.create(pkg, slidePart, relAlloc);
 
     await convertSlide(session.page, slidePart, builder, {
@@ -305,9 +325,6 @@ export async function runConvertPipeline(
     await fs.rm(workDir, { recursive: true, force: true }).catch((err) => {
       log.debug({ workDir, err: (err as Error).message }, 'cleanup failed');
     });
-    if (contract.sanitizedHtmlPath) {
-      await fs.rm(contract.sanitizedHtmlPath, { force: true }).catch(() => undefined);
-    }
   }
 
   if (options.check) {
@@ -356,4 +373,11 @@ export async function runConvertPipeline(
   }
 
   return EXIT_CODES.SUCCESS;
+  } finally {
+    // Remove the temp sanitized HTML copy on every exit path (return or throw)
+    // unless --keep preserves artifacts. The user's original is never deleted.
+    if (sanitizedHtmlPath && !options.keep) {
+      await fs.rm(sanitizedHtmlPath, { force: true }).catch(() => undefined);
+    }
+  }
 }

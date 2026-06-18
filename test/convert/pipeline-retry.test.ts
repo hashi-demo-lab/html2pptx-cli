@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
+import { P, type PmlPackage, type PmlPart } from 'openxmlsdkts';
 import { isTransientSlideError } from '../../src/cli/errors.js';
 import {
   SLIDE_MAX_RETRIES,
   SLIDE_RETRY_BACKOFF_MS,
   withSlideRetry,
 } from '../../src/convert/pipeline.js';
+import { RelationshipAllocator } from '../../src/pptx/relationships.js';
+import { addSlide, getFirstSlide, getSpTree, resetSpTree } from '../../src/pptx/slide.js';
+import { SpTreeBuilder, boundsFromPx } from '../../src/pptx/sp-tree.js';
+import { buildSolidRoundRect } from '../../src/pptx/shapes.js';
+import { openTemplate } from '../../src/pptx/template.js';
 
 /** Total attempts inside cockatiel slideRetryPolicy before recycle (maxAttempts + 1). */
 const SLIDE_POLICY_ATTEMPTS = SLIDE_MAX_RETRIES + 1;
@@ -106,5 +112,86 @@ describe('withSlideRetry', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('per-slide conversion idempotency under retry', () => {
+  /** Count direct p:sp children of a slide's spTree (appended shapes). */
+  async function countSpChildren(slidePart: PmlPart): Promise<number> {
+    const spTree = await getSpTree(slidePart);
+    return Array.from(spTree.elements(P.sp)).length;
+  }
+
+  // Mirror pipeline.ts: allocate each slide's part once (memoized) and reset its
+  // spTree at the start of every attempt so retries reuse the same part.
+  function makeSlideDriver(pkg: PmlPackage, presentation: PmlPart, relAlloc: RelationshipAllocator) {
+    const cache = new Map<number, PmlPart>();
+    const getOrAllocate = async (slideNumber: number): Promise<PmlPart> => {
+      const cached = cache.get(slideNumber);
+      if (cached) return cached;
+      const part = slideNumber === 1
+        ? await getFirstSlide(presentation)
+        : await addSlide(pkg, presentation, relAlloc);
+      cache.set(slideNumber, part);
+      return part;
+    };
+    return { getOrAllocate };
+  }
+
+  it('reuses the slide part on retry so the deck keeps exactly slideCount slides', async () => {
+    const pkg = await openTemplate();
+    const presentation = (await pkg.presentationPart())!;
+    const relAlloc = await RelationshipAllocator.fromPackage(pkg);
+    const { getOrAllocate } = makeSlideDriver(pkg, presentation, relAlloc);
+
+    // Slide 1 converts cleanly.
+    {
+      const part = await getOrAllocate(1);
+      await resetSpTree(part);
+      const builder = await SpTreeBuilder.create(pkg, part, relAlloc);
+      const id = builder.getIdAllocator().allocate();
+      builder.appendShape(buildSolidRoundRect(id, boundsFromPx(0, 0, 100, 100), { r: 1, g: 2, b: 3 }));
+      await builder.finalize();
+    }
+
+    // Slide 2: first attempt throws after a partial spTree mutation, second succeeds.
+    let attempt = 0;
+    const convertSlide2 = async (): Promise<void> => {
+      attempt += 1;
+      const part = await getOrAllocate(2);
+      // Each attempt resets to a blank scaffold (pipeline behavior) so retried
+      // appends don't accumulate.
+      await resetSpTree(part);
+      const builder = await SpTreeBuilder.create(pkg, part, relAlloc);
+      const id = builder.getIdAllocator().allocate();
+      builder.appendShape(buildSolidRoundRect(id, boundsFromPx(0, 0, 50, 50), { r: 4, g: 5, b: 6 }));
+      await builder.finalize();
+      if (attempt === 1) {
+        throw Object.assign(new Error('Timeout 15000ms exceeded'), { name: 'TimeoutError' });
+      }
+    };
+
+    vi.useFakeTimers();
+    try {
+      const promise = withSlideRetry(convertSlide2);
+      await vi.runAllTimersAsync();
+      await promise;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(attempt).toBe(2);
+
+    // No duplicate/orphan slide: addSlide ran exactly once for slide 2.
+    const slides = await presentation.slideParts();
+    expect(slides).toHaveLength(2);
+
+    // p:sldIdLst has exactly two entries (no double-appended sldId).
+    const presDoc = await presentation.getXDocument();
+    const sldIds = Array.from(presDoc.root!.element(P.sldIdLst)!.elements(P.sldId));
+    expect(sldIds).toHaveLength(2);
+
+    // Slide 2 spTree was reset between attempts: exactly one appended shape, not two.
+    expect(await countSpChildren(slides[1])).toBe(1);
   });
 });

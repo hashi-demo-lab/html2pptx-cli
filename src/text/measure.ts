@@ -34,6 +34,21 @@ export interface MeasureOptions {
   minAlpha?: number;
 }
 
+/**
+ * Remove all `data-html2pptx-measured` markers left by a prior slide's measurement.
+ *
+ * Hash-nav keeps the DOM alive across slides, so these attributes accumulate;
+ * without clearing them, `applyTextExclusion` would later hide stale prior-slide
+ * nodes. Call this at the start of each slide's processing, before measuring.
+ */
+export async function clearMeasuredMarkers(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelectorAll('[data-html2pptx-measured]').forEach((el) => {
+      el.removeAttribute('data-html2pptx-measured');
+    });
+  });
+}
+
 /** Measure all visible text runs on the current slide via Playwright. */
 export async function measureSlideText(
   page: Page,

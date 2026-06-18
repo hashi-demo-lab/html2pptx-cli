@@ -1,3 +1,5 @@
+import { isBrokenCircuitError } from 'cockatiel';
+
 /** Whether an error originated from Playwright / browser infrastructure. */
 export function isBrowserError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);
@@ -7,6 +9,14 @@ export function isBrowserError(err: unknown): boolean {
     || /timeout.*exceeded|Executable doesn't exist|Failed to launch|browserType\.launch/i.test(message)
     || name === 'TimeoutError'
   );
+}
+
+/**
+ * Whether the LibreOffice circuit breaker is open (renderer unavailable).
+ * Maps to EXIT_CODES.BROWSER (2) — renderer is transiently unavailable.
+ */
+export function isRendererCircuitOpenError(err: unknown): boolean {
+  return isBrokenCircuitError(err);
 }
 
 /** Playwright timeout / navigation failures that may succeed on retry. */

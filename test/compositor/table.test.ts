@@ -47,6 +47,36 @@ describe('table mapper', () => {
     expect(firstCellText).toBe('Gap');
   });
 
+  it('pads ragged rows to uniform column counts and emits empty rows', () => {
+    const frame = buildTableGraphicFrame(
+      9,
+      boundsFromPx(0, 0, 600, 240),
+      {
+        rows: 3,
+        cols: 3,
+        // Row 0 has 3 cells, row 1 has 1 cell (ragged), row 2 has none (empty).
+        cells: [
+          { row: 0, col: 0, text: 'A' },
+          { row: 0, col: 1, text: 'B' },
+          { row: 0, col: 2, text: 'C' },
+          { row: 1, col: 0, text: 'D' },
+        ],
+      },
+    );
+
+    const tbl = frame.element(A.graphic)?.element(A.graphicData)?.element(A.tbl);
+    const gridCols = tbl?.element(A.tblGrid)?.elements().filter((e) => e.name.localName === 'gridCol') ?? [];
+    expect(gridCols).toHaveLength(3);
+
+    const rows = tbl!.elements().filter((e) => e.name.localName === 'tr');
+    // One a:tr per grid row index, including the empty trailing row.
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      const cells = row.elements().filter((e) => e.name.localName === 'tc');
+      expect(cells).toHaveLength(3);
+    }
+  });
+
   it('uses proportional column widths and highlight borders from table metadata', () => {
     const frame = buildTableGraphicFrame(
       7,

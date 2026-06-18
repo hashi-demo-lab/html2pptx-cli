@@ -95,6 +95,9 @@ async function screenshotLayer(
       });
   }, { selector: targetSelector, bounds: layer.bounds });
 
+  // Flush layout/compositing so Chromium returns the updated frame, not the previous one.
+  await page.evaluate(() => { document.getElementById('stage')?.getBoundingClientRect(); });
+
   try {
     return await screenshotClip(page, clipBounds, { scale }, stageCapture);
   } finally {

@@ -81,9 +81,15 @@ export function parseLinearGradient(backgroundImage: string): ParsedLinearGradie
   if (rawStops.length < 2) return null;
 
   const stops: ParsedGradientStop[] = [];
+  let prevPos = 0;
   for (let i = 0; i < rawStops.length; i += 1) {
     const stop = parseGradientStop(rawStops[i], i, rawStops.length);
     if (!stop) return null;
+    // CSS gradient semantics: a stop whose position is less than a preceding
+    // stop is bumped up to the running maximum. This keeps a:gsLst positions
+    // non-decreasing (decreasing pos is invalid OOXML).
+    stop.pos = Math.max(stop.pos, prevPos);
+    prevPos = stop.pos;
     stops.push(stop);
   }
 

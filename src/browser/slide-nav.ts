@@ -47,6 +47,7 @@ export async function navigateToSlide(
     await browserNavigationPolicy.execute(() =>
       page.goto(`${baseUrl}${hash}`, { waitUntil: 'domcontentloaded', timeout: 15_000 }),
     );
+    await browserNavigationPolicy.execute(() => waitForCurrentSlide(page, slideNumber));
   } else if (!current.endsWith(hash)) {
     await browserNavigationPolicy.execute(async () => {
       await Promise.all([

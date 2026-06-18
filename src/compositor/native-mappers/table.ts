@@ -137,26 +137,30 @@ export function buildTableGraphicFrame(
     tblGrid.add(new XElement(A.gridCol, new XAttribute('w', String(width))));
   }
 
-  const rowMap = new Map<number, TableCellData[]>();
+  // Index cells by (row -> col -> cell) so we can emit a uniform grid: a row for
+  // every grid index and exactly `structure.cols` cells per row. Ragged input
+  // (missing cells, sparse rows) would otherwise produce an invalid a:tbl.
+  const cellGrid = new Map<number, Map<number, TableCellData>>();
   for (const cell of structure.cells) {
-    const row = rowMap.get(cell.row) ?? [];
-    row.push(cell);
-    rowMap.set(cell.row, row);
+    const row = cellGrid.get(cell.row) ?? new Map<number, TableCellData>();
+    row.set(cell.col, cell);
+    cellGrid.set(cell.row, row);
   }
 
   const tbl = new XElement(A.tbl);
   tbl.add(tblGrid);
 
-  const sortedRows = [...rowMap.keys()].sort((a, b) => a - b);
+  const rowCount = Math.max(1, structure.rows);
   const rowHeights = structure.rowHeights?.length === structure.rows ? structure.rowHeights : undefined;
   const totalRowHeight = rowHeights?.reduce((sum, height) => sum + height, 0) ?? 0;
-  for (const rowIdx of sortedRows) {
-    const cells = (rowMap.get(rowIdx) ?? []).sort((a, b) => a.col - b.col);
+  for (let rowIdx = 0; rowIdx < rowCount; rowIdx += 1) {
+    const rowCells = cellGrid.get(rowIdx);
     const rowHeight = rowHeights && totalRowHeight > 0
       ? Math.floor(bounds.cy * (rowHeights[rowIdx] / totalRowHeight))
-      : Math.floor(bounds.cy / Math.max(1, structure.rows));
+      : Math.floor(bounds.cy / rowCount);
     const tr = new XElement(A.tr, new XAttribute('h', String(rowHeight)));
-    for (const cell of cells) {
+    for (let colIdx = 0; colIdx < structure.cols; colIdx += 1) {
+      const cell = rowCells?.get(colIdx) ?? { row: rowIdx, col: colIdx, text: '' };
       tr.add(buildCell(cell));
     }
     tbl.add(tr);

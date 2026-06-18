@@ -18,7 +18,7 @@ import { captureLayerRaster, captureLayerRasterAdaptive } from './raster.js';
 import { boundsFromPx, type SpTreeBuilder } from '../pptx/sp-tree.js';
 import { diffNativeFragment, type PerLayerDiffOptions } from '../diff/per-layer.js';
 import { getLogger } from '../logging/logger.js';
-import { measureSlideText, type MeasureResult, type TextRun } from '../text/measure.js';
+import { clearMeasuredMarkers, measureSlideText, type MeasureResult, type TextRun } from '../text/measure.js';
 import { appendTextRuns } from '../text/textbox.js';
 import { isTableCellRun } from '../text/table-text.js';
 
@@ -244,6 +244,7 @@ export async function convertSlide(
   builder: SpTreeBuilder,
   options: ConvertSlideOptions = {},
 ): Promise<{ layers: Layer[]; measureResult: MeasureResult; decisions: LayerDecision[] }> {
+  await clearMeasuredMarkers(page);
   const measureResult = await measureSlideText(page);
   await applyTextExclusion(page, measureResult);
 
@@ -252,7 +253,8 @@ export async function convertSlide(
   const decisions: LayerDecision[] = [];
   const stageCapture = options.stageCapture ?? new StageCapture();
   const slideOptions: ConvertSlideOptions = { ...options, stageCapture };
-  const captureOptions = { stageCapture };
+  // applyTextExclusion already ran above; skip the redundant per-layer DOM walk.
+  const captureOptions = { stageCapture, excludeText: false };
 
   try {
 

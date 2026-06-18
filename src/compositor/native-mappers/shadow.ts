@@ -17,9 +17,10 @@ export function applyOuterShadow(shape: XElement, boxShadow: string): XElement |
   const alphaPct = Math.round(Math.max(0, Math.min(1, shadow.color.alpha)) * 100_000);
   const blurRad = Math.max(0, pxToEmu(shadow.blur, 'size'));
   const dist = Math.max(0, pxToEmu(Math.hypot(shadow.offsetX, shadow.offsetY), 'size'));
-  const dirAng = Math.round(
-    ((90 - (Math.atan2(shadow.offsetY, shadow.offsetX) * 180) / Math.PI + 360) % 360) * 60_000,
-  );
+  // CSS box-shadow offset-y is positive-down, matching DrawingML @dir which is
+  // measured clockwise from +x in a y-down coordinate system. No axis flip.
+  const dirDeg = (((Math.atan2(shadow.offsetY, shadow.offsetX) * 180) / Math.PI) % 360 + 360) % 360;
+  const dirAng = Math.round(dirDeg * 60_000);
 
   const effectLst = new XElement(
     A.effectLst,

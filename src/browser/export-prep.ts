@@ -53,11 +53,12 @@ export async function waitForFontsReady(
   page: Page,
   timeoutMs: number = FONTS_READY_TIMEOUT_MS,
 ): Promise<void> {
-  await page.waitForFunction(
-    () => document.fonts.status === 'loaded',
-    undefined,
-    { timeout: timeoutMs },
-  );
+  await Promise.race([
+    page.evaluate(() => document.fonts.ready),
+    new Promise<void>((_resolve, reject) =>
+      setTimeout(() => reject(new Error(`waitForFontsReady timed out after ${timeoutMs}ms`)), timeoutMs),
+    ),
+  ]);
 }
 
 /** Wait for calculator slide render() to populate default outputs (F3) */
@@ -78,7 +79,7 @@ export async function waitForCalculatorDefaults(
         const valAgent = document.getElementById('val-agent');
         if (!outQueue || !valManual || !valAgent) return false;
         return (
-          outQueue.textContent === '2 weeks' &&
+          outQueue.textContent !== '' &&
           valManual.textContent !== '' &&
           valAgent.textContent !== ''
         );

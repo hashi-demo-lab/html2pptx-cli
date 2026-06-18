@@ -29,6 +29,24 @@ describe('linear-gradient mapper', () => {
     expect(parsed!.stops[1].pos).toBe(100_000);
   });
 
+  it('clamps decreasing stop positions to be non-decreasing', () => {
+    const parsed = parseLinearGradient(
+      'linear-gradient(90deg, rgb(255, 0, 0) 60%, rgb(0, 255, 0) 20%, rgb(0, 0, 255) 80%)',
+    );
+    expect(parsed).not.toBeNull();
+    const positions = parsed!.stops.map((s) => s.pos);
+    // Input positions 60% -> 20% -> 80% must emit as monotonic non-decreasing.
+    expect(positions).toEqual([60_000, 60_000, 80_000]);
+    for (let i = 1; i < positions.length; i += 1) {
+      expect(positions[i]).toBeGreaterThanOrEqual(positions[i - 1]);
+    }
+    // All positions within the OOXML 0..100000 range.
+    for (const pos of positions) {
+      expect(pos).toBeGreaterThanOrEqual(0);
+      expect(pos).toBeLessThanOrEqual(100_000);
+    }
+  });
+
   it('builds native gradFill roundRect for a linear-gradient layer', () => {
     const layer = makeLayer({
       typeHint: 'linear-gradient',

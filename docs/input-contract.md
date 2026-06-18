@@ -34,6 +34,12 @@ JavaScript-driven slides (e.g. calculator) are captured at **default control val
 
 All visible text must export as native, editable PowerPoint text boxes — never only inside raster backgrounds. CSS `text-transform: uppercase` is applied to exported content.
 
+## Security constraints
+
+Inline event handlers (`onclick`, `oninput`, `onmouseover`, and all other `on*` attributes) are **not permitted**. The sanitizer rejects input containing them and exits with code 1.
+
+Inline `data:` URI images in `<img src="data:...">` are **permitted** and will be embedded in the exported PPTX.
+
 ## Unsupported (v1)
 
 - Remote URLs as input

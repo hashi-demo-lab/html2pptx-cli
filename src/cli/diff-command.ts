@@ -6,6 +6,7 @@ import { formatReportSummary, writeDiffReport } from '../diff/report.js';
 import { getLogger, classifyError, ERROR_TYPE, logError } from '../logging/logger.js';
 import { isRendererAvailable } from '../render/pptx-to-png.js';
 import { EXIT_CODES } from './exit-codes.js';
+import { isBrowserError, isRendererCircuitOpenError } from './errors.js';
 
 export interface DiffOptions {
   threshold?: string;
@@ -88,6 +89,11 @@ export async function runDiffCommand(
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const errorType = classifyError(err);
+
+    if (isRendererCircuitOpenError(err) || isBrowserError(err)) {
+      logError(log, errorType, { err: message }, 'diff failed');
+      return EXIT_CODES.BROWSER;
+    }
 
     if (/LibreOffice|soffice|Ghostscript|\bgs\b/i.test(message)) {
       logError(log, errorType, { err: message }, 'diff failed');

@@ -29,7 +29,19 @@ describe('coords', () => {
     expect(pxToFontSz(16)).toBe(1200);
   });
 
-  it('maps CSS 180deg (to bottom) to DrawingML angle', () => {
-    expect(cssAngleToLinAng(180)).toBe(270 * 60_000);
+  it('maps CSS 90deg (to right) to DrawingML angle 0', () => {
+    expect(cssAngleToLinAng(90)).toBe(0);
+  });
+
+  it('maps CSS 180deg (to bottom) to DrawingML angle 90°', () => {
+    expect(cssAngleToLinAng(180)).toBe(5_400_000);
+  });
+
+  it('maps CSS 0deg (to top) to DrawingML angle 270°', () => {
+    expect(cssAngleToLinAng(0)).toBe(16_200_000);
+  });
+
+  it('maps CSS 270deg (to left) to DrawingML angle 180°', () => {
+    expect(cssAngleToLinAng(270)).toBe(10_800_000);
   });
 });

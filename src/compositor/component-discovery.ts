@@ -1,27 +1,37 @@
 import type { Page } from 'playwright';
-import { matchComponent, type ComponentSpec } from './component-registry.js';
+import { COMPONENT_REGISTRY, matchComponent, type ComponentSpec } from './component-registry.js';
+
+/**
+ * Derive CSS selectors from registry entries whose classPattern is a plain string.
+ * When a tagName is present, emit `tagname.class`; otherwise `.class`.
+ */
+function selectorsFromRegistry(): string[] {
+  const derived: string[] = [];
+  for (const entry of COMPONENT_REGISTRY) {
+    if (typeof entry.classPattern === 'string') {
+      const tag = entry.tagName ? entry.tagName.toLowerCase() : '';
+      derived.push(`${tag}.${entry.classPattern}`);
+    }
+  }
+  return derived;
+}
+
+/**
+ * Supplement for registry entries whose classPattern is a RegExp and therefore
+ * cannot be mechanically converted to a CSS selector. Keep in sync with the
+ * regex entries in COMPONENT_REGISTRY (currently: matrix-table, radar-svg, tag-pill).
+ */
+const REGEX_ENTRY_SELECTORS = [
+  'table.matrix',   // matrix-table: /^matrix$/, tagName: 'TABLE'
+  'svg.radar',      // radar-svg:    /^radar$/,   tagName: 'SVG'
+  '.tag',           // tag-pill:     /^tag$/,      no tagName
+] as const;
 
 /** CSS selectors for catalog component roots on the active slide. */
-export const COMPONENT_ROOT_SELECTORS = [
-  'table.data-table',
-  'table.matrix',
-  'svg.radar',
-  '.tile-ic',
-  '.timeline',
-  '.tag',
-  '.phase-tag',
-  '.calc-tag',
-  '.quad',
-  '.guard-grid',
-  '.score-row',
-  '.gap-map',
-  '.process-flow',
-  '.roadmap-grid',
-  '.stat-cols',
-  '.benefit-cols',
-  '.next-cols',
-  '.calc',
-] as const;
+export const COMPONENT_ROOT_SELECTORS: readonly string[] = [
+  ...selectorsFromRegistry(),
+  ...REGEX_ENTRY_SELECTORS,
+];
 
 /** Discover catalog component roots on `.slide.current` (bounds relative to #stage). */
 export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {

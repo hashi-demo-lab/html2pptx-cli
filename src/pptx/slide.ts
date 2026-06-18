@@ -15,8 +15,9 @@ import {
 import { relTargetFromSlide, resolveRelationshipTarget, type RelationshipAllocator } from './relationships.js';
 import { XML_ATTR_NAME } from './xml-attrs.js';
 
-function blankSlideDocument(slideName: string): XDocument {
-  const spTree = new XElement(
+/** Build a fresh, empty p:spTree element (root group shape, id=1, no children). */
+function blankSpTree(): XElement {
+  return new XElement(
     P.spTree,
     new XElement(
       P.nvGrpSpPr,
@@ -35,6 +36,10 @@ function blankSlideDocument(slideName: string): XDocument {
       ),
     ),
   );
+}
+
+function blankSlideDocument(slideName: string): XDocument {
+  const spTree = blankSpTree();
 
   return new XDocument(
     new XDeclaration('1.0', 'utf-8', 'yes'),
@@ -126,6 +131,26 @@ export async function putSpTree(slidePart: PmlPart, spTree: XElement): Promise<v
   const existing = cSld.element(P.spTree);
   existing?.remove();
   cSld.add(spTree);
+  slidePart.putXDocument(xDoc);
+}
+
+/**
+ * Reset a slide's p:spTree to a blank scaffold (no shapes/pictures).
+ *
+ * Used to make per-slide conversion idempotent under retry: a fresh attempt
+ * starts from an empty spTree so retried shape/picture appends don't accumulate
+ * (and a freshly-created SpTreeBuilder re-seeds its shape-id allocator from id=1).
+ * Note: this clears the spTree only; any media parts appended by a prior failed
+ * attempt remain in the package but become orphaned (unreferenced blips).
+ */
+export async function resetSpTree(slidePart: PmlPart): Promise<void> {
+  const xDoc = await slidePart.getXDocument();
+  const cSld = xDoc.root?.element(P.cSld);
+  if (!cSld) {
+    throw new Error(`Slide ${slidePart.getUri()} missing p:cSld`);
+  }
+  cSld.element(P.spTree)?.remove();
+  cSld.add(blankSpTree());
   slidePart.putXDocument(xDoc);
 }
 

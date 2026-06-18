@@ -177,7 +177,7 @@ export function sanitizeDeckHtml(html: string): string {
     allowedAttributes: DECK_ALLOWED_ATTRIBUTES,
     allowedSchemes: ['file'],
     allowedSchemesByTag: {
-      img: ['file'],
+      img: ['file', 'data'],
       a: ['file'],
     },
     allowVulnerableTags: true,

@@ -31,11 +31,18 @@ export function pxToFontSz(px: number): number {
   return Math.round(px * 0.75 * 100);
 }
 
-/** CSS linear-gradient angle (deg, 0=to top) → DrawingML a:lin@ang (1/60000 deg, CCW from +X) */
+/**
+ * CSS linear-gradient angle → DrawingML a:lin@ang.
+ *
+ * CSS: 0deg = to top (up), increasing clockwise.
+ * DrawingML a:lin@ang: direction of the gradient vector measured CLOCKWISE
+ * from +x in a y-DOWN (screen) coordinate system, in units of 1/60000 deg.
+ *
+ * Mapping: CSS "to top" (0deg) points up; in y-down space the gradient vector
+ * points down-ward by default, so we subtract 90deg to align the two clockwise
+ * frames. e.g. CSS 90deg (to right) → 0; CSS 180deg (to bottom) → 90° → 5_400_000.
+ */
 export function cssAngleToLinAng(cssDeg: number): number {
-  // CSS: 0deg = to top (up), clockwise positive
-  // DrawingML: 0 = left-to-right, counter-clockwise positive
-  const normalized = ((cssDeg % 360) + 360) % 360;
-  const ooxmlDeg = (90 - normalized + 360) % 360;
+  const ooxmlDeg = (((cssDeg - 90) % 360) + 360) % 360;
   return Math.round(ooxmlDeg * 60_000);
 }
