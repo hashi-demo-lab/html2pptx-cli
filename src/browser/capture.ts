@@ -73,33 +73,18 @@ export async function screenshotClip(
   options: ScreenshotClipOptions = {},
 ): Promise<Buffer> {
   const scale = options.scale ?? 1;
-  const previousScale = scale === 1
-    ? null
-    : await page.evaluate(() => {
-        const stage = document.getElementById('stage');
-        if (!stage) return null;
-        return {
-          transform: stage.style.transform,
-          transformOrigin: stage.style.transformOrigin,
-        };
-      });
 
-  try {
-    if (scale !== 1) {
-      await applyStageScale(page, scale);
-    }
+  const x = Math.max(0, Math.min(Math.round(bounds.x), STAGE_WIDTH_PX - 1));
+  const y = Math.max(0, Math.min(Math.round(bounds.y), STAGE_HEIGHT_PX - 1));
+  const width = Math.min(Math.round(bounds.width), STAGE_WIDTH_PX - x);
+  const height = Math.min(Math.round(bounds.height), STAGE_HEIGHT_PX - y);
+  if (width < 1 || height < 1) {
+    throw new Error(
+      `Invalid clip bounds ${JSON.stringify(bounds)} for ${STAGE_WIDTH_PX}×${STAGE_HEIGHT_PX} stage`,
+    );
+  }
 
-    const x = Math.max(0, Math.min(Math.round(bounds.x), STAGE_WIDTH_PX - 1));
-    const y = Math.max(0, Math.min(Math.round(bounds.y), STAGE_HEIGHT_PX - 1));
-    const width = Math.min(Math.round(bounds.width), STAGE_WIDTH_PX - x);
-    const height = Math.min(Math.round(bounds.height), STAGE_HEIGHT_PX - y);
-    if (width < 1 || height < 1) {
-      throw new Error(
-        `Invalid clip bounds ${JSON.stringify(bounds)} for ${STAGE_WIDTH_PX}×${STAGE_HEIGHT_PX} stage`,
-      );
-    }
-
-    const full = await screenshotStage(page);
+  const full = await screenshotStage(page);
     const cropped = cropPngBuffer(full, x, y, width, height);
 
     if (scale === 1) {
@@ -120,17 +105,7 @@ export async function screenshotClip(
         scaled.data[dstIdx + 3] = src.data[srcIdx + 3];
       }
     }
-    return PNG.sync.write(scaled);
-  } finally {
-    if (previousScale) {
-      await page.evaluate((prev) => {
-        const stage = document.getElementById('stage');
-        if (!stage || !prev) return;
-        stage.style.transform = prev.transform;
-        stage.style.transformOrigin = prev.transformOrigin;
-      }, previousScale);
-    }
-  }
+  return PNG.sync.write(scaled);
 }
 
 /** Expected PNG dimensions for a 1× stage screenshot */
