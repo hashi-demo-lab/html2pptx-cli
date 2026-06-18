@@ -10,6 +10,7 @@ import {
   pngHasVisibleContent,
 } from '../../src/compositor/raster.js';
 import { measureSlideText } from '../../src/text/measure.js';
+import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const TILE_ICON_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -78,22 +79,28 @@ describe('pngHasVisibleContent', () => {
   });
 });
 
-describe('captureLayerRasterAdaptive', () => {
-  let session: BrowserSession;
-  let tmpDir: string;
+const browserAvailable = await isBrowserAvailable();
+
+describe.skipIf(!browserAvailable)('captureLayerRasterAdaptive', () => {
+  let session: BrowserSession | undefined;
+  let tmpDir: string | undefined;
 
   beforeAll(async () => {
+    if (!browserAvailable) return;
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'html2pptx-raster-'));
     session = new BrowserSession();
     await session.launch();
   });
 
   afterAll(async () => {
-    await session.close();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await session?.close();
+    if (tmpDir) {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   async function loadDeck(html: string, name: string) {
+    if (!tmpDir || !session) throw new Error('browser session unavailable');
     const htmlPath = path.join(tmpDir, name);
     fs.writeFileSync(htmlPath, html);
     const deckUrl = session.resolveDeckUrl(name, tmpDir);

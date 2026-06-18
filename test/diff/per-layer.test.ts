@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
 import { PNG } from 'pngjs';
+import sharp from 'sharp';
 import {
   compareLayerImages,
   DEFAULT_MAX_DIFF_PIXEL_RATIO,
@@ -75,12 +77,12 @@ describe('per-layer diff', () => {
     expect(result.diffPixelRatio).toBeGreaterThan(DEFAULT_MAX_DIFF_PIXEL_RATIO);
   });
 
-  it('crops a full-slide PNG to layer bounds', () => {
+  it('crops a full-slide PNG to layer bounds', async () => {
     const full = solidPng(1280, 720, [0, 0, 0, 255]);
-    const cropped = cropPngToBounds(full, { x: 100, y: 80, width: 200, height: 120 });
-    const png = PNG.sync.read(cropped);
-    expect(png.width).toBe(200);
-    expect(png.height).toBe(120);
+    const cropped = await cropPngToBounds(full, { x: 100, y: 80, width: 200, height: 120 });
+    const meta = await sharp(cropped).metadata();
+    expect(meta.width).toBe(200);
+    expect(meta.height).toBe(120);
   });
 
   it('fails closed when reference and candidate dimensions differ', () => {
@@ -126,6 +128,7 @@ describe('diffNativeFragment timeouts', () => {
 
     const result = await diffNativeFragment({} as never, mockLayer, {} as never, tmpDir, {
       timeoutMs: 20,
+      cache: false,
     });
 
     expect(result.timedOut).toBe(true);
@@ -141,6 +144,7 @@ describe('diffNativeFragment timeouts', () => {
 
     const result = await diffNativeFragment({} as never, mockLayer, {} as never, tmpDir, {
       timeoutMs: 30,
+      cache: false,
     });
 
     expect(result.timedOut).toBe(true);
@@ -156,9 +160,49 @@ describe('diffNativeFragment timeouts', () => {
 
     const result = await diffNativeFragment({} as never, mockLayer, {} as never, tmpDir, {
       timeoutMs: DEFAULT_PER_LAYER_TIMEOUT_MS,
+      cache: false,
     });
 
     expect(result.timedOut).toBeUndefined();
     expect(result.pass).toBe(true);
+  });
+
+  it('skips LibreOffice render on cache hit', async () => {
+    const cacheDir = path.join(tmpDir, 'cache');
+    const img = solidPng(50, 50, [255, 0, 0, 255]);
+    vi.mocked(captureLayerReference).mockResolvedValue(img);
+
+    vi.mocked(writeThrowawaySlide).mockResolvedValue(undefined);
+    vi.mocked(renderPptxToPngs).mockResolvedValue([path.join(tmpDir, 'slide.png')]);
+    await fs.writeFile(path.join(tmpDir, 'slide.png'), img);
+
+    const fragment = new XElement(
+      P.sp,
+      new XElement(
+        P.spPr,
+        new XElement(
+          A.solidFill,
+          new XElement(A.srgbClr, new XAttribute(NoNamespace.val, 'FF0000')),
+        ),
+      ),
+    );
+
+    const first = await diffNativeFragment({} as never, mockLayer, fragment, tmpDir, {
+      timeoutMs: DEFAULT_PER_LAYER_TIMEOUT_MS,
+      cacheDir,
+    });
+    expect(first.pass).toBe(true);
+    expect(renderPptxToPngs).toHaveBeenCalledTimes(1);
+
+    vi.mocked(renderPptxToPngs).mockClear();
+    vi.mocked(writeThrowawaySlide).mockClear();
+
+    const second = await diffNativeFragment({} as never, mockLayer, fragment, tmpDir, {
+      timeoutMs: DEFAULT_PER_LAYER_TIMEOUT_MS,
+      cacheDir,
+    });
+    expect(second.pass).toBe(true);
+    expect(renderPptxToPngs).not.toHaveBeenCalled();
+    expect(writeThrowawaySlide).not.toHaveBeenCalled();
   });
 });
