@@ -261,21 +261,11 @@ export async function convertSlide(
   const componentSpecs = await discoverComponents(page);
   const excludeSelectors = selectorsForSpecs(componentSpecs);
 
-  let componentLayerId = 10_000;
-  for (const spec of componentSpecs) {
-    if (!matchComponent(spec)) continue;
-    await processComponent(
-      page,
-      spec,
-      builder,
-      measureResult,
-      workDir,
-      slideOptions,
-      decisions,
-      componentLayerId++,
-    );
-  }
-
+  // Decompose and append generic layers first so the slide-root background sits
+  // at the BOTTOM of the z-order. Components are appended afterwards (on top).
+  // Previously components were appended before the root background, so the opaque
+  // full-slide root rect painted over them — blanking dark child elements (e.g.
+  // the "KEY TAKEAWAY" bar) and hiding component card fills behind a white rect.
   const layers = await decomposeLayers(page, { excludeUnderSelectors: excludeSelectors });
 
   for (const layer of layers) {
@@ -348,6 +338,21 @@ export async function convertSlide(
     const png = await captureLayerRaster(page, layer, measureResult, captureOptions);
     await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
   }
+
+    let componentLayerId = 10_000;
+    for (const spec of componentSpecs) {
+      if (!matchComponent(spec)) continue;
+      await processComponent(
+        page,
+        spec,
+        builder,
+        measureResult,
+        workDir,
+        slideOptions,
+        decisions,
+        componentLayerId++,
+      );
+    }
 
     appendTextRuns(builder, measureResult);
 

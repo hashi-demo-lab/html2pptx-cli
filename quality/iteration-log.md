@@ -6,3 +6,5 @@ Branch: feat/quality-loop-2026-06-18 · Rubric: docs/quality-rubric.md
 |---|--------|----------------------|---------|---------------|
 | 0 | BASELINE (local fonts wired; scorer built) | D1 7.52/35, pass@1% 0/27, score 39.1/100 | — | baseline |
 | 1 | Clear stale `data-html2pptx-layer-source` markers per decompose (capture mis-targeted earlier slide; dark full-bleed bg blanked to white) | slides 6/15/22/23 91%→0.55-2.04%; D1 7.52→10.63; pass@1% 0→1 | +3.11 | ACCEPT |
+| 2a | (tried) clear stale `data-html2pptx-component-id` markers | byte-identical ratios — collision not manifesting on this fixture/order | 0.0 | REVERT (correct-but-latent; defer to 2nd-fixture hardening) |
+| 2 | Append generic layers (incl. slide-root background) before components so the opaque root rect no longer paints over them | slides 2/11/16 91/9/8%→2.6/2.7/5.2% (band 0→2/2/1); D1 10.63→11.93 | +1.30 | ACCEPT |
