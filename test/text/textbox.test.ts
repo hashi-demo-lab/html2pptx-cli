@@ -29,6 +29,27 @@ describe('appendTextRuns', () => {
     appendTextRuns(builder, result);
     expect(appended).toEqual(['Heading']);
   });
+
+  it('emits one text box per per-line run, each at its own bounds', () => {
+    const calls: Array<{ text: string; bounds: { y: number } }> = [];
+    const builder = {
+      appendTextBox: (bounds: { y: number }, opts: { text: string }) => {
+        calls.push({ text: opts.text, bounds });
+      },
+    } as unknown as SpTreeBuilder;
+
+    // Two runs from one <br>-split element: same x/size, stacked y, distinct idx.
+    const result: MeasureResult = {
+      runs: [
+        { t: 'AI Readiness', x: 64, y: 200, w: 300, h: 53, size: 48, weight: '600', color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'h1', idx: 0 },
+        { t: 'Assessment', x: 64, y: 253, w: 260, h: 53, size: 48, weight: '600', color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'h1', idx: 1 },
+      ],
+    };
+
+    appendTextRuns(builder, result);
+    expect(calls.map((c) => c.text)).toEqual(['AI Readiness', 'Assessment']);
+    expect(calls[1].bounds.y).toBeGreaterThan(calls[0].bounds.y);
+  });
 });
 
 describe('textRunToOptions', () => {

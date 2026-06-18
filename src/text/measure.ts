@@ -118,6 +118,59 @@ export async function measureSlideText(
       }> = [];
       let runIdx = 0;
 
+      /** Per-visual-line text + bounding rect for an element's text. */
+      type LineSpan = { t: string; rect: { left: number; top: number; width: number; height: number } };
+
+      /**
+       * Split a leaf element's text into one entry per visual line.
+       *
+       * Walks every descendant text node character-by-character with a Range,
+       * grouping characters by the `top` of their client rect. This captures
+       * both hard breaks (<br>, which start a new top) and soft wraps, so a
+       * title like `AI Readiness<br>Assessment` yields two lines positioned at
+       * their own rects rather than one collapsed run. Whitespace-only gaps
+       * between words are attributed to the line of the preceding character.
+       */
+      const lineSpansForElement = (el: Element): LineSpan[] => {
+        const doc = el.ownerDocument;
+        const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const range = doc.createRange();
+        const lines: Array<{
+          text: string; top: number; bottom: number; left: number; right: number;
+        }> = [];
+        const EPS = 1; // px tolerance for grouping characters onto the same line
+
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const data = node.nodeValue ?? '';
+          for (let i = 0; i < data.length; i += 1) {
+            range.setStart(node, i);
+            range.setEnd(node, i + 1);
+            const rects = range.getClientRects();
+            if (rects.length === 0) continue;
+            const r = rects[0];
+            if (r.width === 0 && r.height === 0) continue;
+            const ch = data[i];
+            const last = lines[lines.length - 1];
+            // New line when the character's top jumps below the current line.
+            if (!last || r.top > last.top + EPS) {
+              lines.push({ text: ch, top: r.top, bottom: r.bottom, left: r.left, right: r.right });
+            } else {
+              last.text += ch;
+              last.left = Math.min(last.left, r.left);
+              last.right = Math.max(last.right, r.right);
+              last.bottom = Math.max(last.bottom, r.bottom);
+            }
+          }
+        }
+
+        return lines
+          .map((l) => ({
+            t: l.text.replace(/\s+/g, ' ').trim(),
+            rect: { left: l.left, top: l.top, width: l.right - l.left, height: l.bottom - l.top },
+          }))
+          .filter((l) => l.t.length > 0);
+      };
+
       const measureElement = (el: Element): void => {
         const rect = el.getBoundingClientRect();
         if (rect.width < minPx || rect.height < minPx) return;
@@ -136,24 +189,59 @@ export async function measureSlideText(
             ? 'right'
             : cs.textAlign;
 
-        el.setAttribute('data-html2pptx-measured', String(runIdx));
-        runs.push({
-          t: el.textContent?.replace(/\s+/g, ' ').trim() ?? '',
-          x: rect.left - sr.left,
-          y: rect.top - sr.top,
-          w: rect.width,
-          h: rect.height,
-          size: parseFloat(cs.fontSize),
-          weight: cs.fontWeight,
-          color,
-          align,
-          transform: cs.textTransform,
-          letterSpacing: cs.letterSpacing,
-          fontFamily: cs.fontFamily,
-          tag: el.localName,
-          idx: runIdx,
-        });
-        runIdx += 1;
+        // SVG <text> positions per glyph; never line-split it. For HTML leaves,
+        // emit one run per visual line so <br>/wraps survive (each line becomes
+        // its own text box at the right y). Single-line text keeps the element's
+        // own bounding rect, so behavior there is unchanged.
+        let spans: LineSpan[];
+        if (el.localName === 'text') {
+          spans = [];
+        } else {
+          spans = lineSpansForElement(el);
+        }
+        const useLineSpans = spans.length > 1;
+
+        const emit = (t: string, x: number, y: number, w: number, h: number): void => {
+          if (w < minPx || h < minPx) return;
+          runs.push({
+            t,
+            x,
+            y,
+            w,
+            h,
+            size: parseFloat(cs.fontSize),
+            weight: cs.fontWeight,
+            color,
+            align,
+            transform: cs.textTransform,
+            letterSpacing: cs.letterSpacing,
+            fontFamily: cs.fontFamily,
+            tag: el.localName,
+            idx: runIdx,
+          });
+          el.setAttribute('data-html2pptx-measured', String(runIdx));
+          runIdx += 1;
+        };
+
+        if (useLineSpans) {
+          for (const span of spans) {
+            emit(
+              span.t,
+              span.rect.left - sr.left,
+              span.rect.top - sr.top,
+              span.rect.width,
+              span.rect.height,
+            );
+          }
+        } else {
+          emit(
+            el.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+            rect.left - sr.left,
+            rect.top - sr.top,
+            rect.width,
+            rect.height,
+          );
+        }
       };
 
       root.querySelectorAll('*').forEach((el) => {

@@ -17,11 +17,35 @@ const MINIMAL_DECK_HTML = `<!DOCTYPE html>
   .slide { position: absolute; inset: 0; padding: 48px 64px; visibility: hidden; }
   .slide.current { visibility: visible; }
   h1 { font: 600 48px/1.1 sans-serif; color: rgb(22, 22, 22); margin-top: 120px; }
+  p.wrap { font: 400 16px/1.4 sans-serif; color: rgb(22, 22, 22); width: 180px; }
 </style>
 </head>
 <body>
 <div id="stage">
   <section class="slide current"><h1>Hello World</h1></section>
+</div>
+</body>
+</html>`;
+
+const MULTILINE_DECK_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  #stage { width: 1280px; height: 720px; position: relative; background: #fff; }
+  .slide { position: absolute; inset: 0; padding: 48px 64px; visibility: hidden; }
+  .slide.current { visibility: visible; }
+  h1 { font: 600 48px/1.1 sans-serif; color: rgb(22, 22, 22); margin-top: 120px; }
+  p.wrap { font: 400 16px/1.4 sans-serif; color: rgb(22, 22, 22); width: 180px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <section class="slide current">
+    <h1>AI Readiness<br>Assessment</h1>
+    <p class="wrap">one two three four five six seven eight</p>
+  </section>
 </div>
 </body>
 </html>`;
@@ -94,6 +118,32 @@ describe.skipIf(!browserAvailable)('text measure', () => {
       document.querySelector('h1')?.getAttribute('data-html2pptx-measured'),
     );
     expect(marked).toBe('0');
+  });
+
+  it('splits <br> and wrapped text into one run per visual line', async () => {
+    const htmlPath = path.join(tmpDir, 'multiline.html');
+    fs.writeFileSync(htmlPath, MULTILINE_DECK_HTML);
+    await session.page.goto(session.resolveDeckUrl('multiline.html', tmpDir), { waitUntil: 'domcontentloaded' });
+
+    const result = await measureSlideText(session.page);
+
+    // <h1>AI Readiness<br>Assessment</h1> → two runs, one per line, stacked.
+    const h1Runs = result.runs.filter((r) => r.tag === 'h1');
+    expect(h1Runs.map((r) => r.t)).toEqual(['AI Readiness', 'Assessment']);
+    expect(h1Runs[1].y).toBeGreaterThan(h1Runs[0].y);
+    // Each line keeps the h1's font size/weight/color.
+    expect(h1Runs[0].size).toBeCloseTo(48, 0);
+    expect(h1Runs[1].size).toBeCloseTo(48, 0);
+    expect(h1Runs[1].weight).toMatch(/600|bold/i);
+
+    // A soft-wrapped paragraph also yields multiple stacked line runs whose
+    // concatenated text reconstructs the original content.
+    const pRuns = result.runs.filter((r) => r.tag === 'p');
+    expect(pRuns.length).toBeGreaterThan(1);
+    expect(pRuns.map((r) => r.t).join(' ')).toBe('one two three four five six seven eight');
+    for (let i = 1; i < pRuns.length; i += 1) {
+      expect(pRuns[i].y).toBeGreaterThan(pRuns[i - 1].y);
+    }
   });
 
   it('measures table cell text without duplicating nested tag runs', async () => {
