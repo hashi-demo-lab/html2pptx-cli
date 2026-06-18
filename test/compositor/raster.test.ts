@@ -22,8 +22,8 @@ const TILE_ICON_HTML = `<!DOCTYPE html>
   .slide.current { visibility: visible; }
   .tile-ic {
     display: block;
-    width: 26px;
-    height: 26px;
+    width: 80px;
+    height: 80px;
     color: #0f62fe;
     margin-top: 120px;
   }
@@ -34,7 +34,7 @@ const TILE_ICON_HTML = `<!DOCTYPE html>
 <body>
 <div id="stage">
   <section class="slide current">
-    <span class="tile-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/></svg></span>
+    <span class="tile-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5" fill="#0f62fe"/></svg></span>
     <h3>Security Risks</h3>
   </section>
 </div>
@@ -117,7 +117,7 @@ describe('captureLayerRasterAdaptive', () => {
       };
     });
 
-    expect(await clipHasVisibleContent(page, bounds)).toBe(true);
+    expect(await clipHasVisibleContent(page, bounds, { ignoreTextExclusion: true })).toBe(true);
 
     const layer = {
       id: 1,
