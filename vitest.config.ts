@@ -5,5 +5,10 @@ export default defineConfig({
     include: ['test/**/*.test.ts'],
     testTimeout: 120_000,
     hookTimeout: 120_000,
+    server: {
+      deps: {
+        inline: ['openxmlsdkts', 'ltxmlts'],
+      },
+    },
   },
 });
