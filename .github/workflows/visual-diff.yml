@@ -61,13 +61,13 @@ jobs:
         id: convert
         run: |
           mkdir -p out
-          node dist/cli.js convert fixtures/pickles/index.html -o out/pickles.pptx --browser-channel chromium
+          node bin/html2pptx convert fixtures/pickles/index.html -o out/pickles.pptx --browser-channel chromium --allow-network
 
       - name: Run full-slide diff
         if: steps.convert.outcome == 'success'
         run: |
-          node dist/cli.js diff fixtures/pickles/index.html out/pickles.pptx \
-            --browser-channel chromium \
+          node bin/html2pptx diff fixtures/pickles/index.html out/pickles.pptx \
+            --browser-channel chromium --allow-network \
             --keep diff-artifacts
 
       - name: Upload diff artifacts on failure
