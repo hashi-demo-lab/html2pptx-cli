@@ -126,12 +126,20 @@ let textFidelity = null;
 const fidelityPath = convertDir ? path.join(convertDir, 'text-fidelity.json') : null;
 if (fidelityPath && exists(fidelityPath)) {
   const tf = readJson(fidelityPath);
+  // Check A now measures OUR OUTPUT: centeringMismatches holds only freestanding
+  // runs whose EMITTED alignment (resolveEmittedAlign) disagrees with the painted
+  // ink — a true output-fidelity defect. Table-cell runs (placed by the component
+  // mapper, not the freestanding path) are tracked separately and not counted in
+  // the headline figure.
   const centering = tf.centeringMismatches ?? [];
+  const tableCells = tf.tableCellMismatches ?? [];
   const overlaps = tf.diagramOverlaps ?? [];
   const uniq = (xs) => [...new Set(xs)].sort((a, b) => a - b);
   textFidelity = {
     centeringMismatches: centering.length,
     centeringSlides: uniq(centering.map((c) => c.slide)),
+    tableCellMismatches: tableCells.length,
+    tableCellSlides: uniq(tableCells.map((c) => c.slide)),
     diagramOverlaps: overlaps.length,
     diagramSlides: uniq(overlaps.map((o) => o.slide)),
   };
@@ -294,6 +302,9 @@ if (textFidelity) {
   L.push(textFidelity.centeringMismatches
     ? `  Text-centering: ${textFidelity.centeringMismatches} mis-aligned (slides ${textFidelity.centeringSlides.join(', ')})`
     : '  ✓ Text-centering: clean');
+  if (textFidelity.tableCellMismatches) {
+    L.push(`  Text-centering (table cells, informational): ${textFidelity.tableCellMismatches} (slides ${textFidelity.tableCellSlides.join(', ')})`);
+  }
   L.push(textFidelity.diagramOverlaps
     ? `  Text-over-diagram: ${textFidelity.diagramOverlaps} overlap(s) (slides ${textFidelity.diagramSlides.join(', ')})`
     : '  ✓ Text-over-diagram: clean');

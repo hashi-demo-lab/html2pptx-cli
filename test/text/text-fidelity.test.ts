@@ -102,8 +102,18 @@ describe('boxOverlapFraction (Check B geometry)', () => {
   });
 });
 
-describe('findCenteringMismatches (Check A)', () => {
-  it('flags a browser-centered run the converter emits left-aligned', () => {
+describe('findCenteringMismatches (Check A — output fidelity)', () => {
+  // Check A now compares the painted ink (`effectiveAlign`) against the alignment
+  // we actually EMIT, not the raw CSS `align`. For freestanding runs the emitted
+  // alignment is `resolveEmittedAlign(run)`, which prefers `effectiveAlign` when it
+  // is center/right — so a freestanding run the browser centers is now re-emitted
+  // centered and is NOT a mismatch. Only runs we genuinely emit out of agreement
+  // with the ink count.
+
+  it('does NOT flag a freestanding run we emit centered with centered ink', () => {
+    // CSS align 'left' but browser-centered ink → resolveEmittedAlign emits
+    // 'center', matching the ink. This is the recent fix: such runs used to be
+    // flagged (CSS align 'left' ≠ ink center); they no longer are.
     const centered = run({
       t: '3',
       x: 100,
@@ -113,42 +123,83 @@ describe('findCenteringMismatches (Check A)', () => {
       inkW: 10,
       effectiveAlign: 'center',
     });
-    const aligned = run({
-      t: 'Body copy',
+    const { freestanding, tableCell } = findCenteringMismatches(18, [centered]);
+    expect(freestanding).toHaveLength(0);
+    expect(tableCell).toHaveLength(0);
+  });
+
+  it('flags a run we emit left while the ink is centered', () => {
+    // Emitted-left over centered ink is a genuine output defect. On the
+    // freestanding path resolveEmittedAlign would lift such a run to 'center'
+    // (so freestanding runs cannot land here) — the case survives only for
+    // table-cell runs, whose emitted alignment follows the computed CSS align
+    // rather than the ink. The mismatch IS flagged (table-cell bucket).
+    const cell = run({
+      t: 'Score',
+      tag: 'td',
       x: 0,
       w: 120,
       align: 'left',
-      inkX: 0,
-      inkW: 118,
-      effectiveAlign: 'left',
+      inkX: 55,
+      inkW: 10,
+      effectiveAlign: 'center',
     });
-    const found = findCenteringMismatches(18, [centered, aligned]);
-    expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({
-      slide: 18,
-      text: '3',
-      boxW: 28,
+    const { freestanding, tableCell } = findCenteringMismatches(18, [cell]);
+    expect(freestanding).toHaveLength(0);
+    expect(tableCell).toHaveLength(1);
+    expect(tableCell[0]).toMatchObject({ emittedAlign: 'left', effectiveAlign: 'center' });
+  });
+
+  it('flags a TABLE-CELL run we emit left while the ink is centered (separate bucket)', () => {
+    // Table cells are placed by the component mapper, not resolveEmittedAlign, so
+    // their emitted alignment follows the computed CSS align. A cell with CSS align
+    // 'left' but browser-centered ink IS a real mismatch — but it is reported in
+    // the table-cell bucket, not the headline freestanding count.
+    const cell = run({
+      t: '4.2',
+      tag: 'td',
+      x: 0,
+      w: 80,
+      align: 'left',
+      inkX: 35,
+      inkW: 10,
+      effectiveAlign: 'center',
+    });
+    const { freestanding, tableCell } = findCenteringMismatches(25, [cell]);
+    expect(freestanding).toHaveLength(0);
+    expect(tableCell).toHaveLength(1);
+    expect(tableCell[0]).toMatchObject({
+      slide: 25,
+      text: '4.2',
+      boxW: 80,
       inkW: 10,
       emittedAlign: 'left',
       effectiveAlign: 'center',
+      source: 'table-cell',
     });
   });
 
   it('does not flag runs whose emitted align already matches the painted align', () => {
     const ok = run({ align: 'center', inkX: 9, inkW: 10, x: 0, w: 28, effectiveAlign: 'center' });
-    expect(findCenteringMismatches(1, [ok])).toHaveLength(0);
+    const { freestanding, tableCell } = findCenteringMismatches(1, [ok]);
+    expect(freestanding).toHaveLength(0);
+    expect(tableCell).toHaveLength(0);
   });
 
   it('ignores runs without ink/effectiveAlign data', () => {
     const noInk = run({ align: 'left', effectiveAlign: undefined });
-    expect(findCenteringMismatches(1, [noInk])).toHaveLength(0);
+    const { freestanding, tableCell } = findCenteringMismatches(1, [noInk]);
+    expect(freestanding).toHaveLength(0);
+    expect(tableCell).toHaveLength(0);
   });
 
   it('does not flag an emitted-center title whose ink fills its box (ambiguous)', () => {
     // Centered title that fills its box → effectiveAlign falls back to 'left',
     // but it renders identically under center/left, so it is not a real mismatch.
     const filled = run({ align: 'center', x: 0, w: 200, inkX: 1, inkW: 198, effectiveAlign: 'left' });
-    expect(findCenteringMismatches(22, [filled])).toHaveLength(0);
+    const { freestanding, tableCell } = findCenteringMismatches(22, [filled]);
+    expect(freestanding).toHaveLength(0);
+    expect(tableCell).toHaveLength(0);
   });
 });
 

@@ -8,8 +8,16 @@ import { prepareExportEnvironment } from '../browser/export-prep.js';
 import { navigateToSlide } from '../browser/slide-nav.js';
 import { convertSlide, type LayerDecision } from '../compositor/assemble.js';
 import type { Layer } from '../compositor/layer.js';
-import { boxOverlapFraction, type Box, type MeasureResult, type TextRun } from '../text/measure.js';
-import { isExportableRun } from '../text/textbox.js';
+import {
+  boxOverlapFraction,
+  normalizeEmittedAlign,
+  type Box,
+  type EffectiveAlign,
+  type MeasureResult,
+  type TextRun,
+} from '../text/measure.js';
+import { isExportableRun, resolveEmittedAlign } from '../text/textbox.js';
+import { isTableCellRun } from '../text/table-text.js';
 import { runFullSlideDiff } from '../diff/full-slide.js';
 import { formatReportSummary, writeDiffReport } from '../diff/report.js';
 import { RelationshipAllocator } from '../pptx/relationships.js';
@@ -73,6 +81,15 @@ export interface CenteringMismatch {
   inkW: number;
   emittedAlign: string;
   effectiveAlign: string;
+  /**
+   * Source of the emitted alignment: `'freestanding'` runs go through the U4
+   * text-box path (`resolveEmittedAlign`), so their `emittedAlign` is exactly
+   * what the PPTX carries — a real output-fidelity defect. `'table-cell'` runs
+   * are placed by the component mapper (graphicFrame/a:tbl), whose emitted cell
+   * alignment is not `resolveEmittedAlign` and is tracked separately so the
+   * headline count stays a faithful freestanding-output measure.
+   */
+  source: 'freestanding' | 'table-cell';
 }
 
 export interface DiagramOverlap {
@@ -83,7 +100,14 @@ export interface DiagramOverlap {
 }
 
 export interface TextFidelityReport {
+  /** Freestanding-text-box mismatches only — the headline output-fidelity count. */
   centeringMismatches: CenteringMismatch[];
+  /**
+   * Table-cell runs whose emitted alignment disagrees with the painted ink.
+   * Reported separately because the component mapper, not `resolveEmittedAlign`,
+   * sets cell alignment, so these are not (yet) a freestanding-path defect.
+   */
+  tableCellMismatches: CenteringMismatch[];
   diagramOverlaps: DiagramOverlap[];
 }
 
@@ -91,17 +115,48 @@ const snippet = (t: string): string =>
   t.length > TEXT_SNIPPET_MAX ? `${t.slice(0, TEXT_SNIPPET_MAX - 1)}…` : t;
 
 /**
- * Check A — centering fidelity. A run whose browser-painted alignment
- * (`effectiveAlign`, derived from ink geometry) differs from the alignment the
- * converter emits (`align`) is a mismatch, e.g. a glyph the browser centers in a
- * wide box that the converter renders left-aligned (the timeline phase digits).
+ * The alignment the converter actually EMITS for a run, normalized to
+ * left/center/right. Freestanding runs go through the U4 text-box path, which
+ * emits `resolveEmittedAlign(run)` (preferring the browser-painted
+ * `effectiveAlign` over the raw CSS `align`). Table-cell runs are placed by the
+ * component mapper, whose cell alignment is NOT `resolveEmittedAlign` — for those
+ * we fall back to the run's computed CSS `align` (a conservative best-effort, only
+ * used for the separately-tracked table-cell list).
  */
-export function findCenteringMismatches(slide: number, runs: TextRun[]): CenteringMismatch[] {
-  const out: CenteringMismatch[] = [];
+function emittedAlignFor(run: TextRun): EffectiveAlign {
+  if (isTableCellRun(run)) return normalizeEmittedAlign(run.align);
+  return normalizeEmittedAlign(resolveEmittedAlign(run));
+}
+
+/**
+ * Check A — centering fidelity. Measures OUR OUTPUT: a run is a mismatch when the
+ * alignment we actually EMIT (`emittedAlignFor`, the freestanding path's
+ * `resolveEmittedAlign` result) disagrees with the alignment the browser paints
+ * (`effectiveAlign`, derived from ink geometry). This catches runs the browser
+ * centers/right-aligns in a wide box that we still render left-aligned — and,
+ * crucially, does NOT flag runs the converter now correctly re-emits as
+ * centered/right (the recent `resolveEmittedAlign` fix), because for those the
+ * emitted align already equals `effectiveAlign`.
+ *
+ * Comparing against the EMITTED align (not the raw CSS `align`) is the whole
+ * point: the previous version compared `effectiveAlign` vs the CSS-derived align,
+ * a fixed property of the input HTML that never reflected what we wrote, so it
+ * stayed constant regardless of converter fidelity.
+ *
+ * Freestanding mismatches (real output defects) go into `freestanding`; table-cell
+ * mismatches — emitted by the component mapper, not this path — go into
+ * `tableCell` so the headline count stays a faithful freestanding-output measure.
+ */
+export function findCenteringMismatches(
+  slide: number,
+  runs: TextRun[],
+): { freestanding: CenteringMismatch[]; tableCell: CenteringMismatch[] } {
+  const freestanding: CenteringMismatch[] = [];
+  const tableCell: CenteringMismatch[] = [];
   for (const run of runs) {
     if (!run.effectiveAlign || run.inkW === undefined) continue;
     if (!isExportableRun(run)) continue;
-    const emittedAlign = run.align === 'center' ? 'center' : run.align === 'right' || run.align === 'end' ? 'right' : 'left';
+    const emittedAlign = emittedAlignFor(run);
     if (run.effectiveAlign === emittedAlign) continue;
     // Skip the ambiguous "ink fills its box" case: when emitted is center/right
     // but the ink leaves no slack, effectiveAlign falls back to 'left' yet the
@@ -109,16 +164,19 @@ export function findCenteringMismatches(slide: number, runs: TextRun[]): Centeri
     // box). Only positive evidence of misplacement (effective center/right with
     // real slack, e.g. the timeline digits painted top-left) is a true mismatch.
     if (run.effectiveAlign === 'left' && emittedAlign !== 'left') continue;
-    out.push({
+    const source = isTableCellRun(run) ? 'table-cell' : 'freestanding';
+    const mismatch: CenteringMismatch = {
       slide,
       text: snippet(run.t),
       boxW: Math.round(run.w * 10) / 10,
       inkW: Math.round(run.inkW * 10) / 10,
       emittedAlign,
       effectiveAlign: run.effectiveAlign,
-    });
+      source,
+    };
+    (source === 'table-cell' ? tableCell : freestanding).push(mismatch);
   }
-  return out;
+  return { freestanding, tableCell };
 }
 
 /**
@@ -176,8 +234,10 @@ export function computeSlideTextFidelity(
   measureResult: MeasureResult,
   rasterBoxes: RasterBox[],
 ): TextFidelityReport {
+  const centering = findCenteringMismatches(slide, measureResult.runs);
   return {
-    centeringMismatches: findCenteringMismatches(slide, measureResult.runs),
+    centeringMismatches: centering.freestanding,
+    tableCellMismatches: centering.tableCell,
     diagramOverlaps: findDiagramOverlaps(slide, measureResult.runs, rasterBoxes),
   };
 }
@@ -640,9 +700,14 @@ export async function runConvertPipeline(
 
     // Deterministic text-fidelity report: centering mismatches (Check A) and
     // text-over-diagram overlaps (Check B). Informational — fed to the scorer.
-    const fidelityOut: TextFidelityReport = { centeringMismatches: [], diagramOverlaps: [] };
+    const fidelityOut: TextFidelityReport = {
+      centeringMismatches: [],
+      tableCellMismatches: [],
+      diagramOverlaps: [],
+    };
     for (const [, report] of [...slideFidelity.entries()].sort((a, b) => a[0] - b[0])) {
       fidelityOut.centeringMismatches.push(...report.centeringMismatches);
+      fidelityOut.tableCellMismatches.push(...report.tableCellMismatches);
       fidelityOut.diagramOverlaps.push(...report.diagramOverlaps);
     }
     await fs
