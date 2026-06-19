@@ -19,5 +19,7 @@ quality/last-accepted.json
 tools/ooxml-validate/bin/
 tools/ooxml-validate/obj/
 
-# customer test deck — keep any local copy untracked; the tracked fixture is fixtures/sample-deck/
+# source/test deck — local-only, never tracked. The real deck HTML + fonts live
+# in fixtures/sample-deck/ (and/or fixtures/pickles/) on disk only.
 fixtures/pickles/
+fixtures/sample-deck/
