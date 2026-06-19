@@ -1,5 +1,7 @@
-import { buildLinearGradientRoundRect, buildSolidRoundRect } from '../../pptx/shapes.js';
+import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
+import { buildLinearGradientRoundRect, rgbToHex, xfrm, type EmuBounds, type RgbColor } from '../../pptx/shapes.js';
 import { boundsFromPx } from '../../pptx/sp-tree.js';
+import { XML_ATTR_NAME } from '../../pptx/xml-attrs.js';
 import type { MapperContext, MapperResult, PxBounds } from '../component-registry.js';
 
 export interface TimelineNode {
@@ -26,6 +28,40 @@ function pillarColor(classes: string[]): { r: number; g: number; b: number } {
 function nodesFromMeta(meta: Record<string, unknown> | undefined): TimelineNode[] {
   if (!meta || !Array.isArray(meta.nodes)) return [];
   return meta.nodes as TimelineNode[];
+}
+
+/** Node background — `.tl-node { background: var(--cds-background) }` = #ffffff. */
+const NODE_FILL: RgbColor = { r: 255, g: 255, b: 255 };
+/** `.tl-node { border: 2.5px solid <pillar> }` → 2.5px * 9525 EMU/px. */
+const NODE_RING_WIDTH_EMU = 23812;
+
+/**
+ * Build a `.tl-node` marker as a ring: a white-filled circle with a colored
+ * outline, matching the browser. The colored phase digit (rendered as text by
+ * the U4 text pipeline) then shows legibly on the white center, instead of
+ * being hidden against a same-colored solid disc.
+ */
+function buildRingNode(shapeId: number, bounds: EmuBounds, ringColor: RgbColor, name: string): XElement {
+  return new XElement(
+    P.sp,
+    new XElement(
+      P.nvSpPr,
+      new XElement(P.cNvPr, new XAttribute(NoNamespace.id, String(shapeId)), new XAttribute(XML_ATTR_NAME, name)),
+      new XElement(P.cNvSpPr),
+      new XElement(P.nvPr),
+    ),
+    new XElement(
+      P.spPr,
+      xfrm(bounds),
+      new XElement(A.prstGeom, new XAttribute(NoNamespace.prst, 'ellipse'), new XElement(A.avLst)),
+      new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(NODE_FILL)))),
+      new XElement(
+        A.ln,
+        new XAttribute('w', String(NODE_RING_WIDTH_EMU)),
+        new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(ringColor)))),
+      ),
+    ),
+  );
 }
 
 /** Map `.timeline` — gradient spine (native attempt), roundRect nodes, raster connector stems. */
@@ -58,13 +94,13 @@ export function mapTimelineComponent(ctx: MapperContext): MapperResult {
 
   const nodes = nodesFromMeta(spec.meta);
   for (const node of nodes) {
-    const fill = pillarColor(node.pillarClass ? [node.pillarClass] : []);
+    const ringColor = pillarColor(node.pillarClass ? [node.pillarClass] : []);
     shapes.push(
-      buildSolidRoundRect(
+      buildRingNode(
         nextId,
         boundsFromPx(node.bounds.x, node.bounds.y, node.bounds.w, node.bounds.h),
-        fill,
-        { name: `Timeline node ${node.index}`, cornerAdj: 50000 },
+        ringColor,
+        `Timeline node ${node.index}`,
       ),
     );
     nextId += 1;
