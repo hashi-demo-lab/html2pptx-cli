@@ -192,4 +192,44 @@ describe('findDiagramOverlaps (Check B)', () => {
     expect(found).toHaveLength(1);
     expect(found[0].layerId).toBe(10000);
   });
+
+  // Ancestry guard (the slide-7 false-positive fix). A diagram's OWN descendant
+  // text (e.g. an `<svg class="radar">`'s `<text>` axis labels, whose source idx
+  // is recorded in the raster's `descendantRunIdx`) sits inside the raster box by
+  // design and must NOT be flagged. Genuine external text — authored outside the
+  // diagram subtree, so absent from `descendantRunIdx` — must STILL be flagged.
+  it('does NOT flag a diagram label that is a DOM descendant of that diagram', () => {
+    // The radar's own "Automation" axis label: idx 5, fully over the radar raster,
+    // but its source element is inside the radar SVG → in descendantRunIdx.
+    const ownLabel = run({ t: 'Automation', x: 300, y: 200, w: 80, h: 20, idx: 5 });
+    const radarWithLabels: RasterBox = { ...radar, descendantRunIdx: new Set([5]) };
+    expect(findDiagramOverlaps(7, [ownLabel], [radarWithLabels])).toHaveLength(0);
+  });
+
+  it('STILL flags external text that occludes a diagram it is not a descendant of', () => {
+    // A caption authored outside the radar SVG that lands over it: same geometry as
+    // the own-label case, but its idx (9) is NOT in the radar's descendantRunIdx —
+    // genuine occlusion, must fire.
+    const external = run({ t: 'DRAFT', x: 300, y: 200, w: 80, h: 20, idx: 9 });
+    const radarWithLabels: RasterBox = { ...radar, descendantRunIdx: new Set([5]) };
+    const found = findDiagramOverlaps(7, [external], [radarWithLabels]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ slide: 7, text: 'DRAFT', layerId: 10000 });
+    expect(found[0].overlapPct).toBeGreaterThan(TEXT_OVER_DIAGRAM_MIN_OVERLAP * 100);
+  });
+
+  it('excludes a run only from the diagram it belongs to, not from a different one it occludes', () => {
+    // A label that is a descendant of radar (idx 5) but geometrically lands over a
+    // SEPARATE, unrelated diagram raster it is not part of → flagged for the other.
+    const otherDiagram: RasterBox = {
+      layerId: 10002,
+      box: { x: 280, y: 180, w: 200, h: 200 },
+      descendantRunIdx: new Set(), // the run is NOT a descendant of this one
+    };
+    const radarWithLabels: RasterBox = { ...radar, descendantRunIdx: new Set([5]) };
+    const label = run({ t: 'Automation', x: 300, y: 200, w: 80, h: 20, idx: 5 });
+    const found = findDiagramOverlaps(7, [label], [radarWithLabels, otherDiagram]);
+    expect(found).toHaveLength(1);
+    expect(found[0].layerId).toBe(10002);
+  });
 });

@@ -54,6 +54,16 @@ const TEXT_SNIPPET_MAX = 40;
 export interface RasterBox {
   layerId: number;
   box: Box;
+  /**
+   * `idx` values (matching `TextRun.idx` / `data-html2pptx-measured`) of every
+   * measured text run whose source DOM element is a DESCENDANT of this raster's
+   * root element. These runs are part of the diagram (e.g. an `<svg class="radar">`'s
+   * own `<text>` axis labels) and legitimately sit inside its bounding box, so
+   * Check B must NOT flag them as external occlusion — only text from OUTSIDE the
+   * diagram's subtree counts. Computed from the live DOM in `collectRasterBoxes`
+   * via `rasterRoot.contains(textEl)`; omitted (treated as empty) in pure tests.
+   */
+  descendantRunIdx?: Set<number>;
 }
 
 export interface CenteringMismatch {
@@ -112,11 +122,20 @@ export function findCenteringMismatches(slide: number, runs: TextRun[]): Centeri
 }
 
 /**
- * Check B — text-over-diagram overlap. A native text run that sits on top of a
- * rasterized layer by more than TEXT_OVER_DIAGRAM_MIN_OVERLAP of its own area is
- * flagged (the converter draws live text where the browser shows the diagram —
- * e.g. slide-7 radar axis labels painted over the enlarged radar raster). Each
- * run is attributed to the single most-overlapping raster layer.
+ * Check B — text-over-diagram overlap. Flags GENUINE external occlusion: a native
+ * text run that sits on top of a rasterized DIAGRAM/IMAGE by more than
+ * TEXT_OVER_DIAGRAM_MIN_OVERLAP of its own area, AND whose source DOM element is
+ * NOT inside that diagram's subtree. Each run is attributed to the single
+ * most-overlapping raster layer it does not belong to.
+ *
+ * The ancestry guard removes a false positive: a diagram's OWN descendant text
+ * (e.g. slide-7's `<svg class="radar">` axis labels — `<text class="radar-label">`
+ * children of the SVG — that anchor outward but stay within the SVG's bounding
+ * box) is part of the diagram, not text occluding it. Those runs land in the
+ * overlapped raster's `descendantRunIdx` (computed from the live DOM via
+ * `rasterRoot.contains(textEl)`), so they are skipped for that raster rather than
+ * reported. Genuine external text — a caption/label authored OUTSIDE the diagram
+ * that lands over it — is not a descendant and is still flagged.
  */
 export function findDiagramOverlaps(
   slide: number,
@@ -129,6 +148,11 @@ export function findDiagramOverlaps(
     const textBox: Box = { x: run.x, y: run.y, w: run.w, h: run.h };
     let best: { layerId: number; frac: number } | null = null;
     for (const raster of rasterBoxes) {
+      // Skip rasters this run is a DOM descendant of — it's part of that diagram,
+      // not external occlusion. (A run can be inside one diagram yet still occlude
+      // a different, unrelated diagram it is not a descendant of, so this is a
+      // per-(run,raster) test, not a blanket per-run exclusion.)
+      if (run.idx !== undefined && raster.descendantRunIdx?.has(run.idx)) continue;
       const frac = boxOverlapFraction(textBox, raster.box);
       if (frac > TEXT_OVER_DIAGRAM_MIN_OVERLAP && (!best || frac > best.frac)) {
         best = { layerId: raster.layerId, frac };
@@ -179,6 +203,16 @@ export function isDiagramRaster(tagName: string | undefined, classes: string): b
  * tagName; component rasters (layerId ≥ 10000) only carry a selector, so their
  * box + element kind are read back from the still-live DOM relative to #stage.
  * Non-diagram rasters (card/section/background fills) are skipped — see Check B.
+ *
+ * Each diagram raster also records `descendantRunIdx`: the set of measured-text
+ * `idx` values whose source element is a DOM descendant of that diagram's root.
+ * These are the diagram's OWN labels (e.g. a radar `<svg>`'s `<text>` axis
+ * labels), which legitimately sit inside the raster box and must not be flagged
+ * as occlusion. Computed in the live DOM via `rasterRoot.contains(textEl)` — the
+ * `data-html2pptx-measured` markers persist after `convertSlide` returns and are
+ * only cleared when the next slide is measured, so this runs against this slide's
+ * DOM. Without a usable selector a raster's `descendantRunIdx` is empty (it then
+ * behaves exactly as before — geometry only).
  */
 async function collectRasterBoxes(
   page: import('playwright').Page,
@@ -187,6 +221,11 @@ async function collectRasterBoxes(
 ): Promise<RasterBox[]> {
   const byId = new Map(layers.map((l) => [l.id, l]));
   const out: RasterBox[] = [];
+  // Selector that resolves each diagram raster's ROOT element, for the ancestry
+  // test. Generic layers expose a unique `sourceSelector` (a stable
+  // data-attribute selector) and fall back to the debug `path`; component rasters
+  // only have `d.path` (their root selector).
+  const rasterSelectors: Array<{ layerId: number; selector: string }> = [];
   const componentSelectors: Array<{ layerId: number; selector: string }> = [];
   for (const d of decisions) {
     if (d.outcome !== 'raster') continue;
@@ -197,6 +236,8 @@ async function collectRasterBoxes(
         layerId: d.layerId,
         box: { x: layer.bounds.x, y: layer.bounds.y, w: layer.bounds.width, h: layer.bounds.height },
       });
+      const selector = layer.sourceSelector ?? layer.path;
+      if (selector) rasterSelectors.push({ layerId: d.layerId, selector });
     } else if (d.path) {
       componentSelectors.push({ layerId: d.layerId, selector: d.path });
     }
@@ -229,6 +270,39 @@ async function collectRasterBoxes(
     for (const r of resolved) {
       if (!isDiagramRaster(r.tagName, r.classes)) continue;
       out.push({ layerId: r.layerId, box: { x: r.x, y: r.y, w: r.w, h: r.h } });
+      // Component rasters resolve to a diagram element via the same selector.
+      rasterSelectors.push({ layerId: r.layerId, selector: componentSelectors.find((c) => c.layerId === r.layerId)!.selector });
+    }
+  }
+
+  // Ancestry pass: for each diagram raster, find which measured text runs are DOM
+  // descendants of its root. `node.contains()` is true for descendants AND the
+  // node itself; an SVG `<text>` axis label is a descendant of its `<svg>`, so it
+  // is correctly attributed to (and excluded from occluding) that raster.
+  if (rasterSelectors.length > 0) {
+    const descendants = await page.evaluate((entries) => {
+      const result: Array<{ layerId: number; runIdx: number[] }> = [];
+      const measured = Array.from(
+        document.querySelectorAll('[data-html2pptx-measured]'),
+      ).map((el) => ({
+        el,
+        idx: Number(el.getAttribute('data-html2pptx-measured')),
+      }));
+      for (const { layerId, selector } of entries) {
+        const root = document.querySelector(selector);
+        if (!root) continue;
+        const runIdx: number[] = [];
+        for (const m of measured) {
+          if (Number.isFinite(m.idx) && root.contains(m.el)) runIdx.push(m.idx);
+        }
+        result.push({ layerId, runIdx });
+      }
+      return result;
+    }, rasterSelectors);
+    const descByLayer = new Map(descendants.map((d) => [d.layerId, new Set(d.runIdx)]));
+    for (const raster of out) {
+      const set = descByLayer.get(raster.layerId);
+      if (set && set.size > 0) raster.descendantRunIdx = set;
     }
   }
 
