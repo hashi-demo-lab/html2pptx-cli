@@ -131,12 +131,18 @@ export function isMultilineRun(run: TextRun): boolean {
  * already match (ratio ≈ 1.000) while the other half drift ~0.3–0.9%, and no
  * convert-time signal separates the two (same font/size/weight — the difference
  * is renderer-side sub-pixel grid-fitting that varies with page position). A
- * larger factor over-stretches the already-matching lines and nets negative
- * (measured: 0.006 → Σ +2.9%); 0.002 nets Σ down with no per-slide band
- * regression. Headings (> ~18px) are excluded — there LibreOffice renders WIDER,
- * so the drift reverses sign and a positive correction would worsen them.
+ * larger factor over-stretches the already-matching lines and nets negative.
+ * The value is co-tuned with {@link verticalCorrectionPx}: once the vertical
+ * baseline lift removes the per-line downward ghost, less horizontal tracking is
+ * needed (the two corrections were partly compensating for one another), and the
+ * Σ minimum sits in a flat 0.0014–0.0016 basin — measured at 0.0015 with 25/27
+ * slides improved, none worsened, and no band regression; pushing it back to
+ * 0.002+ re-introduces over-stretch (Σ up), and 0 (no tracking) is worse still,
+ * so the correction still does real work. Headings (> ~18px) are excluded —
+ * there LibreOffice renders WIDER, so the drift reverses sign and a positive
+ * correction would worsen them.
  */
-const ADVANCE_DRIFT_FACTOR = 0.002;
+const ADVANCE_DRIFT_FACTOR = 0.0015;
 const ADVANCE_CORRECT_MAX_SIZE_PX = 18;
 
 /**
@@ -153,6 +159,44 @@ export function advanceCorrectionPx(run: TextRun): number {
   const glyphs = run.t.length;
   if (glyphs < 2 || run.w <= 0) return 0;
   return ADVANCE_DRIFT_FACTOR * (run.w / glyphs);
+}
+
+/**
+ * Vertical baseline calibration for measured single-line body text.
+ *
+ * A line-split body run is positioned at its glyph char-rect top (`run.y`) with a
+ * box the height of that char-rect, then {@link buildTextBox} anchors the single
+ * line `ctr` to undo the browser's half-leading. But at small body sizes the
+ * char-rect is a touch SHORTER than the line PowerPoint/LibreOffice lays for the
+ * same OTF, so centring drops the painted baseline ~1–1.5px BELOW where the
+ * browser paints it — a constant per-line downward ghost measurable across the
+ * dense body blocks (slide 20 left column: pptx centroid 1.4px low at 14px).
+ *
+ * We lift the box by a small size-scaled amount to put the centred line back on
+ * the browser baseline. The shift is proportional to font size (the leading gap
+ * scales with the em). The factor 0.05 (a 0.7px lift at 14px) sits BELOW the full
+ * 1.4px centroid offset on purpose: the diff metric penalises over- and under-
+ * correction symmetrically, so a partial lift that never pushes an
+ * already-matched line past alignment minimises Σ — the Σ basin is flat across
+ * ~0.04–0.06 with 25/27 slides improved and none worsened, while 0.10+ starts
+ * over-lifting and 0.12 regresses a band. The 15px gate excludes 16px subtitles
+ * (measured offset ~0.3px) and headings, where the offset is near-zero or
+ * reverses sign (slide-1 title renders ~0.6px HIGH) so a lift would worsen them;
+ * wrapped multi-line runs keep their top anchor and block flow, so they are
+ * untouched.
+ */
+const VERTICAL_DRIFT_FACTOR = 0.05;
+const VERTICAL_CORRECT_MAX_SIZE_PX = 15;
+
+/**
+ * Upward box shift (CSS px, positive = move up) to seat a measured single-line
+ * body run's centred line on the browser baseline. Returns 0 for wrapped runs,
+ * headings above the body band, and zero/negative sizes.
+ */
+export function verticalCorrectionPx(run: TextRun): number {
+  if (isMultilineRun(run)) return 0;
+  if (run.size <= 0 || run.size > VERTICAL_CORRECT_MAX_SIZE_PX) return 0;
+  return VERTICAL_DRIFT_FACTOR * run.size;
 }
 
 /**
@@ -208,7 +252,8 @@ export function appendTextRuns(builder: SpTreeBuilder, result: MeasureResult): v
   const { freestanding } = partitionTableRuns(result.runs);
   for (const run of freestanding) {
     if (!isExportableRun(run)) continue;
-    builder.appendTextBox(boundsFromPx(run.x, run.y, run.w, run.h), textRunToOptions(run));
+    const y = run.y - verticalCorrectionPx(run);
+    builder.appendTextBox(boundsFromPx(run.x, y, run.w, run.h), textRunToOptions(run));
   }
 }
 
