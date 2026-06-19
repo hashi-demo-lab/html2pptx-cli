@@ -1,0 +1,195 @@
+import { describe, it, expect } from 'vitest';
+import {
+  deriveEffectiveAlign,
+  normalizeEmittedAlign,
+  boxOverlapFraction,
+  type TextRun,
+} from '../../src/text/measure.js';
+import {
+  findCenteringMismatches,
+  findDiagramOverlaps,
+  isDiagramRaster,
+  TEXT_OVER_DIAGRAM_MIN_OVERLAP,
+  type RasterBox,
+} from '../../src/convert/pipeline.js';
+
+// A minimal opaque-black run; tests override the fields they care about.
+function run(overrides: Partial<TextRun>): TextRun {
+  return {
+    t: 'x',
+    x: 0,
+    y: 0,
+    w: 10,
+    h: 10,
+    size: 16,
+    weight: '400',
+    color: 'rgb(22, 22, 22)',
+    align: 'left',
+    transform: 'none',
+    ...overrides,
+  };
+}
+
+describe('deriveEffectiveAlign (Check A classification)', () => {
+  it("returns 'center' for a centered glyph in a wide box", () => {
+    // 28px ring node, a ~10px digit centered: ink spans 9..19 (center 14 == box center 14).
+    expect(
+      deriveEffectiveAlign({ boxLeft: 100, boxWidth: 28, inkLeft: 109, inkWidth: 10 }),
+    ).toBe('center');
+  });
+
+  it("returns 'left' for left-aligned text (ink fills the box)", () => {
+    // Ink starts at the box's left edge and nearly fills it — no meaningful slack.
+    expect(
+      deriveEffectiveAlign({ boxLeft: 50, boxWidth: 120, inkLeft: 50, inkWidth: 118 }),
+    ).toBe('left');
+  });
+
+  it("returns 'left' for a left-hugging glyph in a wide box (slack on the right only)", () => {
+    // Wide box but the ink hugs the left edge → still left-aligned, not centered.
+    expect(
+      deriveEffectiveAlign({ boxLeft: 0, boxWidth: 200, inkLeft: 1, inkWidth: 30 }),
+    ).toBe('left');
+  });
+
+  it("returns 'right' for a right-justified glyph in a wide box", () => {
+    // Box 0..200, ink hugs the right edge: 170..200.
+    expect(
+      deriveEffectiveAlign({ boxLeft: 0, boxWidth: 200, inkLeft: 170, inkWidth: 30 }),
+    ).toBe('right');
+  });
+
+  it('treats sub-slack width differences as left (no false centering)', () => {
+    // Only 3px slack (< 4px threshold) → left even though geometrically centered.
+    expect(
+      deriveEffectiveAlign({ boxLeft: 0, boxWidth: 100, inkLeft: 1.5, inkWidth: 97 }),
+    ).toBe('left');
+  });
+});
+
+describe('normalizeEmittedAlign', () => {
+  it('maps css/svg align values to {left,center,right}', () => {
+    expect(normalizeEmittedAlign('center')).toBe('center');
+    expect(normalizeEmittedAlign('right')).toBe('right');
+    expect(normalizeEmittedAlign('end')).toBe('right');
+    expect(normalizeEmittedAlign('start')).toBe('left');
+    expect(normalizeEmittedAlign(undefined)).toBe('left');
+  });
+});
+
+describe('boxOverlapFraction (Check B geometry)', () => {
+  it('returns 1 when the text box is fully inside the layer', () => {
+    const a = { x: 10, y: 10, w: 20, h: 10 };
+    const b = { x: 0, y: 0, w: 100, h: 100 };
+    expect(boxOverlapFraction(a, b)).toBe(1);
+  });
+
+  it('returns 0 for disjoint boxes', () => {
+    const a = { x: 0, y: 0, w: 10, h: 10 };
+    const b = { x: 100, y: 100, w: 10, h: 10 };
+    expect(boxOverlapFraction(a, b)).toBe(0);
+  });
+
+  it('returns the covered fraction of the text box for a partial overlap', () => {
+    // text 0..10 × 0..10 (area 100); layer covers x 5..15, y 0..10 → 5×10 = 50.
+    const a = { x: 0, y: 0, w: 10, h: 10 };
+    const b = { x: 5, y: 0, w: 100, h: 10 };
+    expect(boxOverlapFraction(a, b)).toBeCloseTo(0.5, 5);
+  });
+
+  it('returns 0 for a zero-area text box', () => {
+    expect(boxOverlapFraction({ x: 0, y: 0, w: 0, h: 10 }, { x: 0, y: 0, w: 10, h: 10 })).toBe(0);
+  });
+});
+
+describe('findCenteringMismatches (Check A)', () => {
+  it('flags a browser-centered run the converter emits left-aligned', () => {
+    const centered = run({
+      t: '3',
+      x: 100,
+      w: 28,
+      align: 'left',
+      inkX: 109,
+      inkW: 10,
+      effectiveAlign: 'center',
+    });
+    const aligned = run({
+      t: 'Body copy',
+      x: 0,
+      w: 120,
+      align: 'left',
+      inkX: 0,
+      inkW: 118,
+      effectiveAlign: 'left',
+    });
+    const found = findCenteringMismatches(18, [centered, aligned]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      slide: 18,
+      text: '3',
+      boxW: 28,
+      inkW: 10,
+      emittedAlign: 'left',
+      effectiveAlign: 'center',
+    });
+  });
+
+  it('does not flag runs whose emitted align already matches the painted align', () => {
+    const ok = run({ align: 'center', inkX: 9, inkW: 10, x: 0, w: 28, effectiveAlign: 'center' });
+    expect(findCenteringMismatches(1, [ok])).toHaveLength(0);
+  });
+
+  it('ignores runs without ink/effectiveAlign data', () => {
+    const noInk = run({ align: 'left', effectiveAlign: undefined });
+    expect(findCenteringMismatches(1, [noInk])).toHaveLength(0);
+  });
+
+  it('does not flag an emitted-center title whose ink fills its box (ambiguous)', () => {
+    // Centered title that fills its box → effectiveAlign falls back to 'left',
+    // but it renders identically under center/left, so it is not a real mismatch.
+    const filled = run({ align: 'center', x: 0, w: 200, inkX: 1, inkW: 198, effectiveAlign: 'left' });
+    expect(findCenteringMismatches(22, [filled])).toHaveLength(0);
+  });
+});
+
+describe('isDiagramRaster (Check B layer filter)', () => {
+  it('treats svg/img/canvas and diagram-named elements as diagrams', () => {
+    expect(isDiagramRaster('svg', 'radar')).toBe(true);
+    expect(isDiagramRaster('IMG', '')).toBe(true);
+    expect(isDiagramRaster('div', 'maturity-chart')).toBe(true);
+    expect(isDiagramRaster('div', 'donut legend')).toBe(true);
+  });
+
+  it('does not treat card/section/background containers as diagrams', () => {
+    expect(isDiagramRaster('div', 'card quad')).toBe(false);
+    expect(isDiagramRaster('section', 'slide layer-band')).toBe(false);
+    expect(isDiagramRaster('div', 'findings-panel')).toBe(false);
+    expect(isDiagramRaster(undefined, '')).toBe(false);
+  });
+});
+
+describe('findDiagramOverlaps (Check B)', () => {
+  const radar: RasterBox = { layerId: 10000, box: { x: 200, y: 100, w: 400, h: 400 } };
+
+  it('flags a native label sitting on top of a raster layer beyond the threshold', () => {
+    const label = run({ t: 'Governance', x: 220, y: 120, w: 60, h: 16 });
+    const found = findDiagramOverlaps(7, [label], [radar]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ slide: 7, text: 'Governance', layerId: 10000 });
+    expect(found[0].overlapPct).toBeGreaterThan(TEXT_OVER_DIAGRAM_MIN_OVERLAP * 100);
+  });
+
+  it('does not flag a label that merely touches the raster edge', () => {
+    // Label x 150..210, raster x 200..600 → only 10/60 ≈ 17% overlaps (< 30%).
+    const label = run({ t: 'Edge', x: 150, y: 120, w: 60, h: 16 });
+    expect(findDiagramOverlaps(7, [label], [radar])).toHaveLength(0);
+  });
+
+  it('attributes a run to its single most-overlapping layer', () => {
+    const other: RasterBox = { layerId: 10001, box: { x: 0, y: 0, w: 10, h: 10 } };
+    const label = run({ t: 'Center', x: 300, y: 200, w: 80, h: 20 });
+    const found = findDiagramOverlaps(7, [label], [other, radar]);
+    expect(found).toHaveLength(1);
+    expect(found[0].layerId).toBe(10000);
+  });
+});

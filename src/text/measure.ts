@@ -23,6 +23,85 @@ export interface TextRun {
   tag?: string;
   /** Maps to data-html2pptx-measured on the source DOM element */
   idx?: number;
+  /**
+   * Glyph ink-box left edge, relative to #stage (px). The union of
+   * `Range.getClientRects()` over this run's text nodes — the painted text
+   * extent, which can be narrower than and offset within the content box `[x,w]`
+   * (e.g. a centered digit inside a wide ring node). Used by the centering check.
+   */
+  inkX?: number;
+  /** Glyph ink-box width (px) — see `inkX`. */
+  inkW?: number;
+  /**
+   * Alignment the browser actually paints, derived from where the ink sits
+   * inside the content box (see `deriveEffectiveAlign`). Compared against the
+   * emitted `align` to flag centering mismatches (e.g. a browser-centered run
+   * the converter emits left-aligned).
+   */
+  effectiveAlign?: EffectiveAlign;
+}
+
+export type EffectiveAlign = 'left' | 'center' | 'right';
+
+/** Box wider than its ink by at least this much (px) before align can be non-left. */
+export const ALIGN_SLACK_PX = 4;
+/** Max |inkCenter − boxCenter| (px) for the ink to count as horizontally centered. */
+export const ALIGN_CENTER_TOL_PX = 2;
+
+/**
+ * Classify how text is painted inside its content box from glyph-ink geometry.
+ *
+ * `center` when the box is meaningfully wider than the ink (slack > ALIGN_SLACK_PX)
+ * AND the ink is horizontally centered within the box (|inkCenter − boxCenter| <
+ * ALIGN_CENTER_TOL_PX). `right` when there is slack and the ink hugs the right
+ * edge (the leading gap is the slack, the trailing gap ~0). Otherwise `left`
+ * (no meaningful slack, or ink hugging the left edge). Pure + deterministic so
+ * it can be unit-tested without a browser; the DOM side only records inkX/inkW.
+ */
+export function deriveEffectiveAlign(geom: {
+  boxLeft: number;
+  boxWidth: number;
+  inkLeft: number;
+  inkWidth: number;
+}): EffectiveAlign {
+  const { boxLeft, boxWidth, inkLeft, inkWidth } = geom;
+  const slack = boxWidth - inkWidth;
+  if (slack <= ALIGN_SLACK_PX) return 'left';
+  const boxCenter = boxLeft + boxWidth / 2;
+  const inkCenter = inkLeft + inkWidth / 2;
+  if (Math.abs(inkCenter - boxCenter) < ALIGN_CENTER_TOL_PX) return 'center';
+  const leftGap = inkLeft - boxLeft;
+  const rightGap = boxLeft + boxWidth - (inkLeft + inkWidth);
+  // Right-justified: leading slack, trailing gap ~0 (within the center tolerance).
+  if (rightGap <= ALIGN_CENTER_TOL_PX && leftGap > ALIGN_SLACK_PX) return 'right';
+  return 'left';
+}
+
+/** Map an emitted CSS text-align (or svg-anchor-derived) value to {left,center,right}. */
+export function normalizeEmittedAlign(align: string | undefined): EffectiveAlign {
+  if (align === 'center') return 'center';
+  if (align === 'right' || align === 'end') return 'right';
+  return 'left';
+}
+
+/** Axis-aligned box (px). */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Fraction (0..1) of box `a`'s area covered by its intersection with box `b`.
+ * Used by the text-over-diagram check: how much of a text run sits on top of a
+ * rasterized layer. Returns 0 when `a` has no area or the boxes are disjoint.
+ */
+export function boxOverlapFraction(a: Box, b: Box): number {
+  if (a.w <= 0 || a.h <= 0) return 0;
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  return (ix * iy) / (a.w * a.h);
 }
 
 export interface MeasureResult {
@@ -59,7 +138,7 @@ export async function measureSlideText(
   const minSize = options.minSize ?? MEASURE_MIN_SIZE_PX;
   const minAlpha = options.minAlpha ?? MIN_TEXT_ALPHA;
 
-  return page.evaluate(
+  const result = await page.evaluate(
     ({ minSize: minPx, minAlpha: minA }) => {
       const stage = document.getElementById('stage');
       if (!stage) throw new Error('#stage not found');
@@ -124,8 +203,34 @@ export async function measureSlideText(
         t: string; x: number; y: number; w: number; h: number;
         size: number; weight: string; color: string; align: string; transform: string;
         letterSpacing?: string; fontFamily?: string; tag?: string; idx?: number;
+        inkX?: number; inkW?: number; effectiveAlign?: 'left' | 'center' | 'right';
       }> = [];
       let runIdx = 0;
+
+      /**
+       * Glyph ink-box (union of `Range.getClientRects()` over an element's text
+       * nodes), in viewport coords. The painted text extent — narrower than the
+       * content box for non-left-aligned text in a wide box.
+       */
+      const inkBoxForElement = (el: Element): { left: number; right: number } | null => {
+        const doc = el.ownerDocument;
+        const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const range = doc.createRange();
+        let left = Infinity;
+        let right = -Infinity;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.nodeValue?.trim()) continue;
+          range.selectNodeContents(node);
+          const rects = range.getClientRects();
+          for (let i = 0; i < rects.length; i += 1) {
+            const r = rects[i];
+            if (r.width === 0 && r.height === 0) continue;
+            left = Math.min(left, r.left);
+            right = Math.max(right, r.right);
+          }
+        }
+        return Number.isFinite(left) && Number.isFinite(right) ? { left, right } : null;
+      };
 
       /** Per-visual-line text + bounding rect for an element's text. */
       type LineSpan = { t: string; rect: { left: number; top: number; width: number; height: number } };
@@ -210,7 +315,14 @@ export async function measureSlideText(
         }
         const useLineSpans = spans.length > 1;
 
-        const emit = (t: string, x: number, y: number, w: number, h: number): void => {
+        const emit = (
+          t: string,
+          x: number,
+          y: number,
+          w: number,
+          h: number,
+          ink: { left: number; right: number } | null,
+        ): void => {
           if (w < minPx || h < minPx) return;
           runs.push({
             t,
@@ -227,6 +339,10 @@ export async function measureSlideText(
             fontFamily: cs.fontFamily,
             tag: el.localName,
             idx: runIdx,
+            // Glyph ink box relative to #stage. effectiveAlign is derived in Node
+            // from this vs the run box [x,w] (kept pure + unit-testable there).
+            inkX: ink ? ink.left - sr.left : undefined,
+            inkW: ink ? ink.right - ink.left : undefined,
           });
           el.setAttribute('data-html2pptx-measured', String(runIdx));
           runIdx += 1;
@@ -234,12 +350,16 @@ export async function measureSlideText(
 
         if (useLineSpans) {
           for (const span of spans) {
+            // A wrapped line's own char-rect union IS its ink; deriving align
+            // against its own box yields 'left' (ink == box), which is correct —
+            // soft-wrapped lines are not the centering case we hunt for.
             emit(
               span.t,
               span.rect.left - sr.left,
               span.rect.top - sr.top,
               span.rect.width,
               span.rect.height,
+              { left: span.rect.left, right: span.rect.left + span.rect.width },
             );
           }
         } else {
@@ -249,6 +369,7 @@ export async function measureSlideText(
             rect.top - sr.top,
             rect.width,
             rect.height,
+            inkBoxForElement(el),
           );
         }
       };
@@ -266,4 +387,17 @@ export async function measureSlideText(
     },
     { minSize, minAlpha },
   );
+
+  // Derive effectiveAlign in Node from the recorded ink box vs the run box so the
+  // classification rule stays pure and unit-testable (the DOM side only measures).
+  for (const run of result.runs) {
+    if (run.inkX === undefined || run.inkW === undefined) continue;
+    run.effectiveAlign = deriveEffectiveAlign({
+      boxLeft: run.x,
+      boxWidth: run.w,
+      inkLeft: run.inkX,
+      inkWidth: run.inkW,
+    });
+  }
+  return result;
 }

@@ -7,6 +7,9 @@ import { BrowserSession, type BrowserSessionOptions } from '../browser/context.j
 import { prepareExportEnvironment } from '../browser/export-prep.js';
 import { navigateToSlide } from '../browser/slide-nav.js';
 import { convertSlide, type LayerDecision } from '../compositor/assemble.js';
+import type { Layer } from '../compositor/layer.js';
+import { boxOverlapFraction, type Box, type MeasureResult, type TextRun } from '../text/measure.js';
+import { isExportableRun } from '../text/textbox.js';
 import { runFullSlideDiff } from '../diff/full-slide.js';
 import { formatReportSummary, writeDiffReport } from '../diff/report.js';
 import { RelationshipAllocator } from '../pptx/relationships.js';
@@ -37,6 +40,200 @@ export { SLIDE_MAX_RETRIES, SLIDE_RETRY_BACKOFF_MS } from '../resilience/policie
 
 /** Recycle browser context every N slides during long decks (0 disables). */
 export const DEFAULT_CONTEXT_RECYCLE_INTERVAL = 10;
+
+/**
+ * Min fraction of a native text box's area that must sit over a rasterized layer
+ * before it's flagged as a text-over-diagram overlap (Check B). Below this the
+ * text is merely adjacent (e.g. a caption touching a chart edge).
+ */
+export const TEXT_OVER_DIAGRAM_MIN_OVERLAP = 0.3;
+/** Cap reported run text length so the artifact stays compact. */
+const TEXT_SNIPPET_MAX = 40;
+
+/** A rasterized layer's bounds + id, used for the text-over-diagram check. */
+export interface RasterBox {
+  layerId: number;
+  box: Box;
+}
+
+export interface CenteringMismatch {
+  slide: number;
+  text: string;
+  boxW: number;
+  inkW: number;
+  emittedAlign: string;
+  effectiveAlign: string;
+}
+
+export interface DiagramOverlap {
+  slide: number;
+  text: string;
+  overlapPct: number;
+  layerId: number;
+}
+
+export interface TextFidelityReport {
+  centeringMismatches: CenteringMismatch[];
+  diagramOverlaps: DiagramOverlap[];
+}
+
+const snippet = (t: string): string =>
+  t.length > TEXT_SNIPPET_MAX ? `${t.slice(0, TEXT_SNIPPET_MAX - 1)}…` : t;
+
+/**
+ * Check A — centering fidelity. A run whose browser-painted alignment
+ * (`effectiveAlign`, derived from ink geometry) differs from the alignment the
+ * converter emits (`align`) is a mismatch, e.g. a glyph the browser centers in a
+ * wide box that the converter renders left-aligned (the timeline phase digits).
+ */
+export function findCenteringMismatches(slide: number, runs: TextRun[]): CenteringMismatch[] {
+  const out: CenteringMismatch[] = [];
+  for (const run of runs) {
+    if (!run.effectiveAlign || run.inkW === undefined) continue;
+    if (!isExportableRun(run)) continue;
+    const emittedAlign = run.align === 'center' ? 'center' : run.align === 'right' || run.align === 'end' ? 'right' : 'left';
+    if (run.effectiveAlign === emittedAlign) continue;
+    // Skip the ambiguous "ink fills its box" case: when emitted is center/right
+    // but the ink leaves no slack, effectiveAlign falls back to 'left' yet the
+    // run renders identically under either align (a centered title that fills its
+    // box). Only positive evidence of misplacement (effective center/right with
+    // real slack, e.g. the timeline digits painted top-left) is a true mismatch.
+    if (run.effectiveAlign === 'left' && emittedAlign !== 'left') continue;
+    out.push({
+      slide,
+      text: snippet(run.t),
+      boxW: Math.round(run.w * 10) / 10,
+      inkW: Math.round(run.inkW * 10) / 10,
+      emittedAlign,
+      effectiveAlign: run.effectiveAlign,
+    });
+  }
+  return out;
+}
+
+/**
+ * Check B — text-over-diagram overlap. A native text run that sits on top of a
+ * rasterized layer by more than TEXT_OVER_DIAGRAM_MIN_OVERLAP of its own area is
+ * flagged (the converter draws live text where the browser shows the diagram —
+ * e.g. slide-7 radar axis labels painted over the enlarged radar raster). Each
+ * run is attributed to the single most-overlapping raster layer.
+ */
+export function findDiagramOverlaps(
+  slide: number,
+  runs: TextRun[],
+  rasterBoxes: RasterBox[],
+): DiagramOverlap[] {
+  const out: DiagramOverlap[] = [];
+  for (const run of runs) {
+    if (!isExportableRun(run)) continue;
+    const textBox: Box = { x: run.x, y: run.y, w: run.w, h: run.h };
+    let best: { layerId: number; frac: number } | null = null;
+    for (const raster of rasterBoxes) {
+      const frac = boxOverlapFraction(textBox, raster.box);
+      if (frac > TEXT_OVER_DIAGRAM_MIN_OVERLAP && (!best || frac > best.frac)) {
+        best = { layerId: raster.layerId, frac };
+      }
+    }
+    if (best) {
+      out.push({
+        slide,
+        text: snippet(run.t),
+        overlapPct: Math.round(best.frac * 1000) / 10,
+        layerId: best.layerId,
+      });
+    }
+  }
+  return out;
+}
+
+/** Aggregate both checks for one slide's measured runs + rasterized layer boxes. */
+export function computeSlideTextFidelity(
+  slide: number,
+  measureResult: MeasureResult,
+  rasterBoxes: RasterBox[],
+): TextFidelityReport {
+  return {
+    centeringMismatches: findCenteringMismatches(slide, measureResult.runs),
+    diagramOverlaps: findDiagramOverlaps(slide, measureResult.runs, rasterBoxes),
+  };
+}
+
+/**
+ * Whether a rasterized layer represents a DIAGRAM or IMAGE — the only raster
+ * kind Check B cares about. Text legitimately sits on top of card/section/panel
+ * background rasters in the browser (intended design), so those are excluded;
+ * only `<svg>`/`<img>`/`<canvas>` and diagram-named elements (radar, chart, …)
+ * count. The motivating slide-7 case is `<svg class="radar">` whose enlarged
+ * raster the native axis labels overlap.
+ */
+const DIAGRAM_TAGS = new Set(['svg', 'img', 'canvas', 'picture', 'video']);
+const DIAGRAM_CLASS_RE = /\b(radar|chart|diagram|graph|viz|plot|sparkline|gauge|donut|sankey)\b/i;
+export function isDiagramRaster(tagName: string | undefined, classes: string): boolean {
+  if (tagName && DIAGRAM_TAGS.has(tagName.toLowerCase())) return true;
+  return DIAGRAM_CLASS_RE.test(classes ?? '');
+}
+
+/**
+ * Collect the bounds of every DIAGRAM/IMAGE layer the slide rasterized (drawn as
+ * a picture rather than native shapes). Generic layers carry their own bounds and
+ * tagName; component rasters (layerId ≥ 10000) only carry a selector, so their
+ * box + element kind are read back from the still-live DOM relative to #stage.
+ * Non-diagram rasters (card/section/background fills) are skipped — see Check B.
+ */
+async function collectRasterBoxes(
+  page: import('playwright').Page,
+  layers: Layer[],
+  decisions: LayerDecision[],
+): Promise<RasterBox[]> {
+  const byId = new Map(layers.map((l) => [l.id, l]));
+  const out: RasterBox[] = [];
+  const componentSelectors: Array<{ layerId: number; selector: string }> = [];
+  for (const d of decisions) {
+    if (d.outcome !== 'raster') continue;
+    const layer = byId.get(d.layerId);
+    if (layer) {
+      if (!isDiagramRaster(layer.tagName, layer.path)) continue;
+      out.push({
+        layerId: d.layerId,
+        box: { x: layer.bounds.x, y: layer.bounds.y, w: layer.bounds.width, h: layer.bounds.height },
+      });
+    } else if (d.path) {
+      componentSelectors.push({ layerId: d.layerId, selector: d.path });
+    }
+  }
+
+  if (componentSelectors.length > 0) {
+    const resolved = await page.evaluate((entries) => {
+      const stage = document.getElementById('stage');
+      if (!stage) {
+        return [] as Array<{ layerId: number; x: number; y: number; w: number; h: number; tagName: string; classes: string }>;
+      }
+      const sr = stage.getBoundingClientRect();
+      const result: Array<{ layerId: number; x: number; y: number; w: number; h: number; tagName: string; classes: string }> = [];
+      for (const { layerId, selector } of entries) {
+        const el = document.querySelector(selector);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        result.push({
+          layerId,
+          x: r.left - sr.left,
+          y: r.top - sr.top,
+          w: r.width,
+          h: r.height,
+          tagName: el.tagName,
+          classes: Array.from(el.classList).join(' '),
+        });
+      }
+      return result;
+    }, componentSelectors);
+    for (const r of resolved) {
+      if (!isDiagramRaster(r.tagName, r.classes)) continue;
+      out.push({ layerId: r.layerId, box: { x: r.x, y: r.y, w: r.w, h: r.h } });
+    }
+  }
+
+  return out;
+}
 
 export interface ConvertPipelineOptions extends ConvertOptions {
   onProgress?: (message: string) => void;
@@ -173,6 +370,9 @@ export async function runConvertPipeline(
   // layer-decision log (D4 native-first ratio source for the scorer). A retried
   // attempt overwrites its slot, so the last successful attempt wins.
   const slideDecisions = new Map<number, LayerDecision[]>();
+  // Per-slide text-fidelity findings (Check A centering, Check B text-over-
+  // diagram). Only collected under --keep; a retried attempt overwrites its slot.
+  const slideFidelity = new Map<number, TextFidelityReport>();
   const getOrAllocateSlidePart = async (slideNumber: number): Promise<PmlPart> => {
     const cached = slidePartCache.get(slideNumber);
     if (cached) return cached;
@@ -215,6 +415,28 @@ export async function runConvertPipeline(
     });
 
     slideDecisions.set(slideNumber, slideResult.decisions);
+
+    if (options.keep) {
+      // Compute deterministic text-fidelity checks while the page is still on this
+      // slide (component raster bounds are read back from the live DOM). Failures
+      // here must never break a conversion — this is reporting only.
+      try {
+        const rasterBoxes = await collectRasterBoxes(
+          session.page,
+          slideResult.layers,
+          slideResult.decisions,
+        );
+        slideFidelity.set(
+          slideNumber,
+          computeSlideTextFidelity(slideNumber, slideResult.measureResult, rasterBoxes),
+        );
+      } catch (err) {
+        slideLog.debug(
+          { err: err instanceof Error ? err.message : String(err) },
+          'text-fidelity computation skipped',
+        );
+      }
+    }
 
     await builder.finalize();
     slideLog.info({ durationMs: Date.now() - started }, 'slide converted');
@@ -340,6 +562,22 @@ export async function runConvertPipeline(
       )
       .catch((err) => {
         log.debug({ err: (err as Error).message }, 'failed to write layer-decisions.json');
+      });
+
+    // Deterministic text-fidelity report: centering mismatches (Check A) and
+    // text-over-diagram overlaps (Check B). Informational — fed to the scorer.
+    const fidelityOut: TextFidelityReport = { centeringMismatches: [], diagramOverlaps: [] };
+    for (const [, report] of [...slideFidelity.entries()].sort((a, b) => a[0] - b[0])) {
+      fidelityOut.centeringMismatches.push(...report.centeringMismatches);
+      fidelityOut.diagramOverlaps.push(...report.diagramOverlaps);
+    }
+    await fs
+      .writeFile(
+        path.join(workDir, 'text-fidelity.json'),
+        JSON.stringify(fidelityOut, null, 2),
+      )
+      .catch((err) => {
+        log.debug({ err: (err as Error).message }, 'failed to write text-fidelity.json');
       });
   }
 

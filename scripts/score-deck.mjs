@@ -118,6 +118,25 @@ if (layerLogPath && exists(layerLogPath)) {
   D4 = denom ? (d4Native / denom) * 10 : 0;
 }
 
+// ---------- text-fidelity (Check A centering, Check B text-over-diagram) ----------
+// Deterministic, area-independent checks emitted by the convert pipeline under
+// --keep. Informational for now (reported, not a hard gate), but the counts +
+// offending slides go into the JSON so the loop can regression-check them.
+let textFidelity = null;
+const fidelityPath = convertDir ? path.join(convertDir, 'text-fidelity.json') : null;
+if (fidelityPath && exists(fidelityPath)) {
+  const tf = readJson(fidelityPath);
+  const centering = tf.centeringMismatches ?? [];
+  const overlaps = tf.diagramOverlaps ?? [];
+  const uniq = (xs) => [...new Set(xs)].sort((a, b) => a - b);
+  textFidelity = {
+    centeringMismatches: centering.length,
+    centeringSlides: uniq(centering.map((c) => c.slide)),
+    diagramOverlaps: overlaps.length,
+    diagramSlides: uniq(overlaps.map((o) => o.slide)),
+  };
+}
+
 // ---------- D6: performance & footprint ----------
 const pptxPath = opts.pptx ?? report.pptx;
 let pptxBytes = null;
@@ -241,6 +260,7 @@ const out = {
   d6: { pptxBytes, sizePts, convertSeconds: convertSeconds ?? null, clockPts },
   perSlide,
   textInventory,
+  textFidelity,
   regressions,
 };
 
@@ -270,6 +290,14 @@ if (ratioDelta) {
 L.push(`  Worst 5: ${worst5.map((s) => `${s.index} (${pct(s.ratio)})`).join(' · ')}`);
 if (D4 != null) L.push(`  D4 native-first: ${d4Native}/${d4Native + d4Raster} layers native (${pct(d4Native / (d4Native + d4Raster))})`);
 if (pptxBytes != null) L.push(`  D6 footprint: ${(pptxBytes / 1e6).toFixed(2)} MB${convertSeconds != null ? `, ${convertSeconds}s convert` : ''}`);
+if (textFidelity) {
+  L.push(textFidelity.centeringMismatches
+    ? `  Text-centering: ${textFidelity.centeringMismatches} mis-aligned (slides ${textFidelity.centeringSlides.join(', ')})`
+    : '  ✓ Text-centering: clean');
+  L.push(textFidelity.diagramOverlaps
+    ? `  Text-over-diagram: ${textFidelity.diagramOverlaps} overlap(s) (slides ${textFidelity.diagramSlides.join(', ')})`
+    : '  ✓ Text-over-diagram: clean');
+}
 if (g2Flags.length) L.push(`  G2 CHECK — slides with 0 native runs: ${g2Flags.join(', ')}`);
 if (g3Flags.length) L.push(`  G3 CHECK — duplicate runs on slides: ${g3Flags.map((f) => f.slide).join(', ')}`);
 if (G1 === 'FAIL' || G1 === 'UNKNOWN') L.push(`  G1 ${G1}: ${g1Msg}`);
