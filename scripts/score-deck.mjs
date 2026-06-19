@@ -69,13 +69,32 @@ function d1Band(ratio) {
   return { pts: 0, label: 'Broken' };
 }
 const PASS_RATIO = 0.005; // pass_rate@0.5%
+// Continuous per-slide fidelity points (0-10), piecewise-linear through the band
+// cutoffs, so the D1 SCORE moves with ANY diff change — not only when a slide
+// crosses a band boundary — giving the loop fine-grained signal. The discrete
+// band (d1Band, above) still drives the per-slide label + the regression guard
+// ("no band dropped"); this continuous value drives the D1 number.
+const D1_KNOTS = [
+  [0, 10], [0.0025, 10], [0.005, 9], [0.0075, 8], [0.01, 7], [0.015, 6],
+  [0.02, 5], [0.025, 4], [0.03, 3], [0.035, 2], [0.04, 1], [0.07, 0],
+];
+function d1Points(ratio) {
+  if (ratio <= 0) return 10;
+  for (let i = 1; i < D1_KNOTS.length; i += 1) {
+    const [r0, p0] = D1_KNOTS[i - 1];
+    const [r1, p1] = D1_KNOTS[i];
+    if (ratio <= r1) return p0 + ((p1 - p0) * (ratio - r0)) / (r1 - r0);
+  }
+  return 0;
+}
 const perSlide = slides.map((s) => {
   const ratio = s.diffPixelRatio ?? (s.diffPixels / s.totalPixels);
   const band = d1Band(ratio);
-  return { index: s.index, name: s.name, ratio, bandPts: band.pts, bandLabel: band.label };
+  return { index: s.index, name: s.name, ratio, bandPts: band.pts, bandLabel: band.label, pts: round4(d1Points(ratio)) };
 });
+const d1PtsSum = perSlide.reduce((a, s) => a + s.pts, 0);
 const d1BandSum = perSlide.reduce((a, s) => a + s.bandPts, 0);
-const D1 = N ? (d1BandSum / (D1_BAND_MAX * N)) * 35 : 0;
+const D1 = N ? (d1PtsSum / (D1_BAND_MAX * N)) * 35 : 0;
 // Continuous fine-grained gradient: total diff ratio across slides. Rewards
 // sub-band fidelity gains the coarse D1 bands miss (the accept tiebreaker).
 const sumRatio = perSlide.reduce((a, s) => a + s.ratio, 0);
