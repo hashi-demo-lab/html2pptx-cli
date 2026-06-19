@@ -1,6 +1,7 @@
 import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
 import { buildLinearGradientRoundRect, rgbToHex, xfrm, type EmuBounds, type RgbColor } from '../../pptx/shapes.js';
 import { boundsFromPx } from '../../pptx/sp-tree.js';
+import type { TextBoxOptions } from '../../pptx/sp-tree.js';
 import { XML_ATTR_NAME } from '../../pptx/xml-attrs.js';
 import type { MapperContext, MapperResult, PxBounds } from '../component-registry.js';
 
@@ -34,6 +35,34 @@ function nodesFromMeta(meta: Record<string, unknown> | undefined): TimelineNode[
 const NODE_FILL: RgbColor = { r: 255, g: 255, b: 255 };
 /** `.tl-node { border: 2.5px solid <pillar> }` → 2.5px * 9525 EMU/px. */
 const NODE_RING_WIDTH_EMU = 23812;
+/** `.tl-node { font: 600 13px/1 var(--sans); color: <pillar> }` — the centered phase digit. */
+const NODE_DIGIT_FONT_PX = 13;
+const NODE_DIGIT_TYPEFACE = 'IBM Plex Sans';
+
+/**
+ * Build the centered phase digit (1/2/3/4) as a text box spanning the whole node
+ * box. The browser flex-centers the digit in the ring (`.tl-node` is a
+ * `justify-content/align-items: center` flexbox); a generic measured run instead
+ * inherits the node's left text-align and top-anchors, dropping the digit into the
+ * ring's top-left corner. Centering both axes here (paragraph algn=ctr +
+ * anchor=ctr, the latter because the box is single-line/non-wrap) reproduces the
+ * browser. The matching `.tl-node` measure skip keeps the generic pipeline from
+ * also painting the off-center copy.
+ */
+function digitTextBox(node: TimelineNode, color: RgbColor): { bounds: EmuBounds; options: TextBoxOptions } {
+  return {
+    bounds: boundsFromPx(node.bounds.x, node.bounds.y, node.bounds.w, node.bounds.h),
+    options: {
+      text: node.index,
+      fontSizePx: NODE_DIGIT_FONT_PX,
+      color,
+      bold: true,
+      align: 'center',
+      typeface: NODE_DIGIT_TYPEFACE,
+      name: `Timeline digit ${node.index}`,
+    },
+  };
+}
 
 /**
  * Build a `.tl-node` marker as a ring: a white-filled circle with a colored
@@ -93,6 +122,7 @@ export function mapTimelineComponent(ctx: MapperContext): MapperResult {
   nextId += 1;
 
   const nodes = nodesFromMeta(spec.meta);
+  const deferredTextBoxes: Array<{ bounds: EmuBounds; options: TextBoxOptions }> = [];
   for (const node of nodes) {
     const ringColor = pillarColor(node.pillarClass ? [node.pillarClass] : []);
     shapes.push(
@@ -104,10 +134,16 @@ export function mapTimelineComponent(ctx: MapperContext): MapperResult {
       ),
     );
     nextId += 1;
+    // Own the phase digit so it paints centered over its ring, in the pillar
+    // colour, instead of the generic top-left measured copy (now skipped).
+    if (node.index) {
+      deferredTextBoxes.push(digitTextBox(node, ringColor));
+    }
   }
 
   return {
     shapes,
+    deferredTextBoxes,
     rasterizeSubtree: true,
     textExclusions: [
       `${spec.rootSelector} .tl-tick span`,

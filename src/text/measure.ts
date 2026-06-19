@@ -100,6 +100,15 @@ export async function measureSlideText(
         ) {
           return false;
         }
+        // A `.tl-node` phase marker (timeline) is a flex-centered digit inside a
+        // ring. Measured generically it gets the FULL 28x28 node box with the
+        // node's own (left) text-align, so the digit paints top-left of the ring
+        // instead of centered. The timeline mapper owns the digit, drawing it as
+        // a centered text box over the ring, so skip it here (mirrors the `.tag`
+        // family above, which the table mapper owns).
+        if (el.classList.contains('tl-node')) {
+          return false;
+        }
         if (tag === 'TH' || tag === 'TD' || tag === 'OUTPUT') return true;
         if (el.localName === 'text') return true;
         if (el.classList.contains('html2pptx-injected')) return true;
