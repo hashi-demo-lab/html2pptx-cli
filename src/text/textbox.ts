@@ -110,15 +110,56 @@ export function isMultilineRun(run: TextRun): boolean {
   return run.size > 0 && run.h >= run.size * MULTILINE_HEIGHT_RATIO;
 }
 
+/**
+ * Horizontal advance calibration for measured single-line body text.
+ *
+ * Chrome (the measuring engine) lays IBM Plex glyphs slightly WIDER than
+ * LibreOffice/PowerPoint render the same OTF at small body sizes, so a measured
+ * line paints a touch narrower than its (Chrome-measured) box and drifts left,
+ * the drift growing toward the line end — the slide-20 "Module Authoring" ghost,
+ * whose body columns are ~86% of that slide's diff. We close the gap by adding a
+ * small extra tracking that stretches the rendered line back toward the measured
+ * width. The box width already equals the measured width, so this targets the
+ * measured run width directly rather than gaming the renderer.
+ *
+ * The factor is deliberately small: across the deck about half of all body lines
+ * already match (ratio ≈ 1.000) while the other half drift ~0.3–0.9%, and no
+ * convert-time signal separates the two (same font/size/weight — the difference
+ * is renderer-side sub-pixel grid-fitting that varies with page position). A
+ * larger factor over-stretches the already-matching lines and nets negative
+ * (measured: 0.006 → Σ +2.9%); 0.002 nets Σ down with no per-slide band
+ * regression. Headings (> ~18px) are excluded — there LibreOffice renders WIDER,
+ * so the drift reverses sign and a positive correction would worsen them.
+ */
+const ADVANCE_DRIFT_FACTOR = 0.002;
+const ADVANCE_CORRECT_MAX_SIZE_PX = 18;
+
+/**
+ * Extra letter-spacing (CSS px) to stretch a measured single-line body run to
+ * its Chrome-measured width under LibreOffice/PowerPoint. Proportional to the
+ * run's own average glyph advance, so short labels get a sub-pixel nudge while
+ * long body lines — where cumulative drift is visible — get the most. Returns 0
+ * for wrapped runs (they reflow, so tracking would shift wrap points), headings
+ * above the body size band, sub-two-glyph runs, and zero/negative widths.
+ */
+export function advanceCorrectionPx(run: TextRun): number {
+  if (isMultilineRun(run)) return 0;
+  if (run.size <= 0 || run.size > ADVANCE_CORRECT_MAX_SIZE_PX) return 0;
+  const glyphs = run.t.length;
+  if (glyphs < 2 || run.w <= 0) return 0;
+  return ADVANCE_DRIFT_FACTOR * (run.w / glyphs);
+}
+
 export function textRunToOptions(run: TextRun): TextBoxOptions {
   const { r, g, b } = parseCssColor(run.color);
+  const letterSpacingPx = (parseLetterSpacingPx(run.letterSpacing) ?? 0) + advanceCorrectionPx(run);
   return {
     text: formatTextRunContent(run),
     fontSizePx: run.size,
     color: { r, g, b },
     bold: parseInt(run.weight, 10) >= 600,
     align: run.align,
-    letterSpacingPx: parseLetterSpacingPx(run.letterSpacing),
+    letterSpacingPx: letterSpacingPx !== 0 ? letterSpacingPx : undefined,
     typeface: firstFontFamily(run.fontFamily),
     name: run.tag ? `Text ${run.tag}` : undefined,
     wrap: isMultilineRun(run),

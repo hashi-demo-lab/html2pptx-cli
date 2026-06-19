@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  advanceCorrectionPx,
   appendTextRuns,
   formatTextRunContent,
   isExportableRun,
@@ -98,6 +99,39 @@ describe('textRunToOptions', () => {
       color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'h3',
     });
     expect(heading.wrap).toBe(false);
+  });
+});
+
+describe('advanceCorrectionPx', () => {
+  const bodyRun: TextRun = {
+    t: 'A new module queues behind the platform team, then moves through design,',
+    x: 82, y: 210, w: 495, h: 18, size: 14, weight: '400',
+    color: 'rgb(82,82,82)', align: 'left', transform: 'none', tag: 'li',
+  };
+
+  it('adds a small positive tracking proportional to the run average advance', () => {
+    const correction = advanceCorrectionPx(bodyRun);
+    // ~0.2% of the average glyph advance (run.w / glyphs); strictly positive but
+    // sub-pixel so a single line shifts back to its measured width without
+    // visibly over-tracking.
+    const avgAdvance = bodyRun.w / bodyRun.t.length;
+    expect(correction).toBeCloseTo(0.002 * avgAdvance, 6);
+    expect(correction).toBeGreaterThan(0);
+    expect(correction).toBeLessThan(0.05);
+  });
+
+  it('feeds into textRunToOptions on top of any CSS letter-spacing', () => {
+    const opts = textRunToOptions({ ...bodyRun, letterSpacing: '0.16px' });
+    expect(opts.letterSpacingPx).toBeCloseTo(0.16 + advanceCorrectionPx(bodyRun), 6);
+  });
+
+  it('skips headings above the body-text size band (they render wide, not narrow)', () => {
+    expect(advanceCorrectionPx({ ...bodyRun, size: 24, w: 400, h: 28 })).toBe(0);
+  });
+
+  it('skips wrapped multi-line runs and single-glyph runs', () => {
+    expect(advanceCorrectionPx({ ...bodyRun, h: 63 })).toBe(0);
+    expect(advanceCorrectionPx({ ...bodyRun, t: 'x', w: 8 })).toBe(0);
   });
 });
 
