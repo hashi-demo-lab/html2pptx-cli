@@ -18,3 +18,8 @@ quality/last-accepted.json
 # dotnet validator build output
 tools/ooxml-validate/bin/
 tools/ooxml-validate/obj/
+
+# source/test deck — local-only, never tracked. The real deck HTML + fonts live
+# in fixtures/sample-deck/ (and/or fixtures/pickles/) on disk only.
+fixtures/pickles/
+fixtures/sample-deck/

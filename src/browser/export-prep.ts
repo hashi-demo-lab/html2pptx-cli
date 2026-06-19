@@ -5,7 +5,7 @@ import { SUPPRESS_BEFORE_CLASS } from '../text/content-inject.js';
 /** Max wait for bundled @font-face fonts to finish loading. */
 export const FONTS_READY_TIMEOUT_MS = 30_000;
 
-/** Max wait for calculator slide default outputs (Pickles slide 21). */
+/** Max wait for calculator slide default outputs (sample deck slide 21). */
 export const CALCULATOR_DEFAULTS_TIMEOUT_MS = 30_000;
 
 /** CSS injected before capture to freeze deck state for export */

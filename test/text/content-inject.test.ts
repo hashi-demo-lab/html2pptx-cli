@@ -15,7 +15,7 @@ import { measureSlideText } from '../../src/text/measure.js';
 import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const fixtureDir = path.resolve(here, '../../fixtures/pickles');
+const fixtureDir = path.resolve(here, '../../fixtures/sample-deck');
 const fixtureHtml = path.join(fixtureDir, 'index.html');
 const browserAvailable = await isBrowserAvailable();
 

@@ -4,7 +4,7 @@ import type { Page } from 'playwright';
 export const INJECTED_CONTENT_CLASS = 'html2pptx-injected';
 export const SUPPRESS_BEFORE_CLASS = 'html2pptx-suppress-before';
 
-/** Known Pickles hero-pillar ::before label */
+/** Known sample-deck hero-pillar ::before label */
 export const HERO_PILLARS_LABEL = 'Assessed across';
 
 /**

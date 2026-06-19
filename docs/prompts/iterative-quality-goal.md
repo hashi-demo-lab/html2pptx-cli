@@ -22,13 +22,24 @@ related:
 ## GOAL
 
 Raise the visual + structural quality of the html2pptx export of the vendored
-Pickles deck to **shippable, high-fidelity** output, measured by the Quality
+sample deck to **shippable, high-fidelity** output, measured by the Quality
 Rubric, and **keep going until diminishing returns across the entire rubric** —
 not just one slide. Optimize the rubric, never game it.
 
-**Done = all hard gates PASS, `pass_rate@0.5%` ≥ 92%, deck score ≥ 95/100, and the
-last 3 accepted iterations added < 1.0 total points with only oracle-bound
-residuals remaining.** (Bar tightened 2026-06-19; see the rubric's D1 band table.)
+**Done = all hard gates PASS (incl. G0 below), `pass_rate@0.5%` ≥ 92%, deck score
+≥ 95/100, and the last 3 accepted iterations added < 1.0 total points with only
+oracle-bound residuals remaining.** (Bar tightened 2026-06-19; see the rubric's D1
+band table.)
+
+> **G0 — opens in PowerPoint without repair (highest gate).** A deck that prompts
+> PowerPoint to *repair* is effectively corrupt and outranks every D-point. The MS
+> OpenXmlValidator and LibreOffice both *accept* repair-triggering files, so use
+> the **auto-repair + delta** check: `node scripts/repair-delta.mjs out.pptx`. It
+> re-normalizes the deck through LibreOffice (a PowerPoint-compatible repairer) and
+> reports the structural delta — **duplicate media, parts the normalizer drops** —
+> which is exactly what PowerPoint strips on repair. **G0 PASS = repair-delta clean
+> (0 findings).** Root-cause every finding in `src/` (e.g. dedupe identical media
+> in the package), never paper over it.
 
 ## OPERATING LOOP
 
@@ -40,16 +51,19 @@ guard.
    deck scorecard as `LAST_ACCEPTED` if this is the first run.
 2. **Select the target.** Pick the single highest-impact work item, in this
    priority order:
-   1. Any **failing hard gate** (G1–G4) — a Not-shippable deck outranks everything.
-   2. A **systemic dimension** that lifts many slides at once (usually D2 text
+   1. Any **G0 repair-delta finding** — a deck PowerPoint would repair is corrupt
+      and outranks everything. Fix the converter so repair-delta is clean.
+   2. Any **failing hard gate** (G1–G4) — a Not-shippable deck outranks D-points.
+   3. A **systemic dimension** that lifts many slides at once (usually D2 text
       metrics → improves D1 on every slide) before per-slide cosmetics.
-   3. The **worst slide** by D1 band.
-   4. A **component class** wrong across multiple slides (tables, tags, gradients).
+   4. The **worst slide** by D1 band.
+   5. A **component class** wrong across multiple slides (tables, tags, gradients).
    State the chosen target and the expected rubric delta before editing.
 3. **Implement ONE targeted change** in `src/…`. Keep it minimal and local.
 4. **Prove it builds clean:** `npm run typecheck && npm run test:unit` must pass.
    If a behavior changed, add/adjust a unit test.
-5. **Re-convert + re-score** the full fixture.
+5. **Re-convert, repair-check, re-score** the full fixture (run `repair-delta.mjs`
+   and the scorer — see SCORING). G0 must stay clean.
 6. **Accept or revert** (see ACCEPT RULE).
    - Accept → commit (see COMMIT), set `LAST_ACCEPTED` to the new scorecard.
    - Revert → `git checkout -- <files>`, record the approach as dead (don't retry
@@ -62,24 +76,41 @@ guard.
 ```bash
 npm run build
 # Convert with artifacts (layer-decision log for D4) :
-./bin/html2pptx convert fixtures/pickles/index.html -o out.pptx --keep convert-artifacts
+./bin/html2pptx convert fixtures/sample-deck/index.html -o out.pptx --keep convert-artifacts
+# G0 — auto-repair + delta: does PowerPoint have to repair this deck? (must be clean)
+node scripts/repair-delta.mjs out.pptx            # exit 0 = clean, 1 = repair-trigger findings
+# G1 — authoritative OOXML schema/semantics (Microsoft Open XML SDK; needs dotnet) :
+npm run validate:openxml -- out.pptx              # 0 errors
 # Full-slide diff (D1) :
-./bin/html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts --threshold 0.01
+./bin/html2pptx diff fixtures/sample-deck/index.html out.pptx --keep diff-artifacts --threshold 0.01
 # Aggregate the rubric (gates, D1 bands, Σ diff-ratio, pass_rate@0.5%) and
 # regression-check every slide's band + Σ diff-ratio against the last accepted run :
 node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts \
   --manual quality/manual-scores.json --baseline quality/last-accepted.json
 ```
 
+The diff caches the browser reference renders (shared across runs/worktrees) and
+LibreOffice uses a per-process profile, so convert/diff are parallel-safe — N
+candidate variants can be evaluated concurrently in isolated git worktrees.
+
 `quality/manual-scores.json` carries the human-judged dims (D2/D3/D5) and gate
 overrides; `quality/last-accepted.json` is the prior accepted scorecard (the
 guard baseline — gitignored, regenerate with `--json` on every accept).
 
 Compute, per `docs/quality-rubric.md`:
+- **G0 — no PowerPoint repair** (`repair-delta.mjs` clean). Highest gate; a
+  repairable deck is corrupt. Validators that pass it (MS SDK, LibreOffice) cannot
+  see this — only the auto-repair delta does.
 - **Hard gates G1–G4** (OOXML valid, text editable & not raster-only, no double
   text, clean+deterministic convert). Any FAIL ⇒ deck **Not shippable**.
 - **Weighted score D1–D6 → 0–100**, `pass_rate@0.5%`, the **Σ diff-ratio** fine
   gradient (sum of per-slide diff ratios — the accept tiebreaker), and worst-5.
+
+**Repair pitfalls already fixed** (don't reintroduce; `repair-delta` + the
+`validate-output` checks guard them): per-element namespace explosion on generated
+slides, prefixed `<p0:Relationships>` roots, ZIP directory entries, redundant
+content-type Overrides, a notesMaster sharing the slideMaster's theme, and
+**byte-duplicate media parts** (dedupe identical rasters in the package).
 
 If `scripts/score-deck.mjs` does not exist yet, **build it first** (plan U1):
 parse `report.json` for D1/`pass_rate`, parse the `convert --keep` layer log for
@@ -92,10 +123,12 @@ score the bands from the rubric.
 Accept the change **only if ALL hold** vs `LAST_ACCEPTED`:
 - **No slide's D1 band dropped** (no regressions, even on already-poor slides).
 - **Progress is shown:** either the band-based deck **score increased**, OR (when
-  bands tie under the tightened cutoffs) the **Σ diff-ratio strictly decreased**.
-  The tightened bands are coarse — a real fix can cut diff on many slides without
-  crossing a cutoff — so a lower Σ diff-ratio with no band regression *is* genuine
-  progress. A flat score **and** flat-or-worse Σ diff-ratio ⇒ revert.
+  bands tie) the **Σ diff-ratio strictly decreased**. D1 now uses an 11-band
+  ladder (0–10 pts; 0.25% steps to 1%, 0.5% steps from 1–4%, Broken >4%) so most
+  real fixes cross a cutoff and register in the score — but a sub-band fix can
+  still cut diff without crossing one, so a lower Σ diff-ratio with no band
+  regression *is* genuine progress. A flat score **and** flat-or-worse Σ
+  diff-ratio ⇒ revert.
 - **All hard gates still PASS** that were passing before (never trade an editable
   text run or valid OOXML for diff pixels).
 - `npm run typecheck && npm run test:unit` green.
@@ -159,8 +192,10 @@ Emit:
 |---------|---------|
 | Build | `npm run build` |
 | Unit gate | `npm run typecheck && npm run test:unit` |
-| Convert (+layer log) | `./bin/html2pptx convert fixtures/pickles/index.html -o out.pptx --keep convert-artifacts` |
-| Diff / D1 | `./bin/html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts --threshold 0.01` |
+| Convert (+layer log) | `./bin/html2pptx convert fixtures/sample-deck/index.html -o out.pptx --keep convert-artifacts` |
+| G0 repair-delta | `node scripts/repair-delta.mjs out.pptx` (exit 0 = clean; `--json` for findings) |
+| G1 MS validator | `npm run validate:openxml -- out.pptx` (needs dotnet) |
+| Diff / D1 | `./bin/html2pptx diff fixtures/sample-deck/index.html out.pptx --keep diff-artifacts --threshold 0.01` |
 | Score + guard | `node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts --manual quality/manual-scores.json --baseline quality/last-accepted.json` |
 | Advance baseline (on accept) | `node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts --manual quality/manual-scores.json --json > quality/last-accepted.json` |
 | Machine-readable diff | `diff-artifacts/report.json` (`slides[].diffPixelRatio`, `pass`, `passed`) |

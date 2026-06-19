@@ -7,14 +7,20 @@ import type { XElement } from 'openxmlsdkts';
 import { P } from 'openxmlsdkts';
 import { applyTextExclusion } from '../browser/text-exclusion.js';
 import { StageCapture } from '../browser/capture.js';
-import { discoverComponents, selectorsForSpecs } from './component-discovery.js';
+import {
+  discoverComponents,
+  discoverLegendSwatches,
+  orderComponentsForPaint,
+  selectorsForSpecs,
+  type SwatchBox,
+} from './component-discovery.js';
 import { mapComponent, matchComponent, type ComponentSpec, type MapperResult } from './component-registry.js';
 import { decomposeLayers } from './decompose.js';
 import type { Layer, LayerTypeHint } from './layer.js';
 import { tryLinearGradientMapper } from './native-mappers/linear-gradient.js';
 import { tryRoundedRectMapper } from './native-mappers/rounded-rect.js';
 import { applyOuterShadow } from './native-mappers/shadow.js';
-import { captureLayerRaster, captureLayerRasterAdaptive } from './raster.js';
+import { captureLayerRaster, captureLayerRasterAdaptive, hideComponentTextForRaster } from './raster.js';
 import { boundsFromPx, type SpTreeBuilder } from '../pptx/sp-tree.js';
 import { diffNativeFragment, type PerLayerDiffOptions } from '../diff/per-layer.js';
 import { getLogger } from '../logging/logger.js';
@@ -116,15 +122,48 @@ function specToLayer(spec: ComponentSpec, id: number): Layer {
   };
 }
 
-async function applyComponentTextExclusions(page: Page, selectors: string[]): Promise<void> {
-  if (selectors.length === 0) return;
-  await page.evaluate((sels) => {
-    for (const sel of sels) {
-      document.querySelectorAll(sel).forEach((el) => {
-        (el as HTMLElement).style.visibility = 'hidden';
-      });
-    }
-  }, selectors);
+/** Synthetic solid-rect layer for a recovered legend swatch box. */
+function swatchToLayer(swatch: SwatchBox, id: number): Layer {
+  const radius = `${swatch.radius}px`;
+  return {
+    id,
+    bounds: {
+      x: swatch.bounds.x,
+      y: swatch.bounds.y,
+      width: swatch.bounds.w,
+      height: swatch.bounds.h,
+    },
+    zIndex: 0,
+    typeHint: 'solid-rect',
+    styles: {
+      backgroundColor: swatch.color,
+      backgroundImage: 'none',
+      borderTopLeftRadius: radius,
+      borderTopRightRadius: radius,
+      borderBottomLeftRadius: radius,
+      borderBottomRightRadius: radius,
+      boxShadow: 'none',
+      opacity: 1,
+    },
+    tagName: 'span',
+    path: 'legend-swatch',
+    sourceSelector: '',
+  };
+}
+
+/**
+ * Emit legend swatch colour boxes as native solid rects. These boxes are dropped
+ * by the generic decompose pass because their `.radar-legend` ancestor is measured
+ * as one text block and hidden (visibility:hidden) before raster capture; the
+ * swatches inherit that hidden visibility, so they never reach the output. Painting
+ * them as native rects here keeps the green/blue squares visible regardless.
+ */
+function emitLegendSwatches(builder: SpTreeBuilder, swatches: SwatchBox[]): void {
+  for (const swatch of swatches) {
+    const shapeId = builder.getIdAllocator().allocate();
+    const shape = tryBuildNativeFragment(swatchToLayer(swatch, shapeId), shapeId);
+    if (shape) builder.appendShape(shape);
+  }
 }
 
 async function processComponent(
@@ -177,6 +216,11 @@ async function processComponent(
     for (const shape of result.shapes) {
       builder.appendShape(shape);
     }
+    // Deferred text boxes (e.g. pill labels) flush in the text band so they
+    // paint above all component shapes, including their own backgrounds.
+    for (const tb of result.deferredTextBoxes ?? []) {
+      builder.appendTextBox(tb.bounds, tb.options);
+    }
     const decision: LayerDecision = {
       layerId,
       typeHint: 'solid-rect',
@@ -192,7 +236,7 @@ async function processComponent(
   if (!useNative) {
     if (result.textExclusions?.length) {
       options.stageCapture?.invalidate();
-      await applyComponentTextExclusions(page, result.textExclusions);
+      await hideComponentTextForRaster(page, result.textExclusions);
     }
     const decision: LayerDecision = {
       layerId,
@@ -339,8 +383,16 @@ export async function convertSlide(
     await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
   }
 
+    // Paint enclosing components beneath the components they contain. A container
+    // (e.g. a `.quad`/`.calc` grid that draws opaque card fills) is often
+    // discovered after a component nested inside it (e.g. a `.tile-ic` icon or a
+    // `.calc-tag` pill, each rasterized/drawn as its own shape); appended in
+    // discovery order the container's fill would paint over and hide the nested
+    // component. Ordering containers first (lower z) lets the nested ones paint on
+    // top — the same back-to-front invariant the generic layer band already holds.
+    const orderedSpecs = orderComponentsForPaint(componentSpecs);
     let componentLayerId = 10_000;
-    for (const spec of componentSpecs) {
+    for (const spec of orderedSpecs) {
       if (!matchComponent(spec)) continue;
       await processComponent(
         page,
@@ -353,6 +405,10 @@ export async function convertSlide(
         componentLayerId++,
       );
     }
+
+    // Recover legend swatch colour boxes that the text-exclusion pass hid along
+    // with their measured legend, and paint them above the component rasters.
+    emitLegendSwatches(builder, await discoverLegendSwatches(page));
 
     appendTextRuns(builder, measureResult);
 

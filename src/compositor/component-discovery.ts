@@ -206,6 +206,21 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
         weight: string;
         align: string;
         transform: string;
+        letterSpacing: number;
+        fontFamily: string;
+        padTop: number;
+        padLeft: number;
+        padRight: number;
+        lineHeight: number;
+        pill?: {
+          bounds: { x: number; y: number; w: number; h: number };
+          color: string;
+          fontSize: number;
+          letterSpacing: number;
+          fontFamily: string;
+          weight: string;
+          hasBackground: boolean;
+        };
       }> = [];
       const colWidths: number[] = [];
       const rowHeights: number[] = [];
@@ -217,6 +232,28 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
           const rect = cell.getBoundingClientRect();
           const cs = getComputedStyle(cell);
           colWidths[colIdx] = Math.max(colWidths[colIdx] ?? 0, rect.width);
+          // A `.tag` pill carries its own background (native roundRect) and a
+          // centered label whose colour differs from the cell. A `.phase-tag`
+          // is the label-only variant: blue mono text with NO background, so it
+          // must NOT get a roundRect (the standalone `.phase-tag` spec is skipped
+          // below) — only its label is drawn. Capture either span's label text
+          // box (via a Range over its glyphs, so the text box matches the U4
+          // top-anchored model) + style so the label can be drawn over its own
+          // box instead of top-left in the a:tbl cell.
+          const tag = cell.querySelector(':scope > .tag, :scope > .phase-tag') as HTMLElement | null;
+          let tagRect: DOMRect | undefined;
+          if (tag) {
+            const range = document.createRange();
+            range.selectNodeContents(tag);
+            const rangeRect = range.getBoundingClientRect();
+            tagRect = rangeRect.width > 0 && rangeRect.height > 0
+              ? rangeRect
+              : tag.getBoundingClientRect();
+          }
+          const tagCs = tag ? getComputedStyle(tag) : undefined;
+          // A label-only pill (`.phase-tag`) has no background box of its own, so
+          // the table mapper draws just the label and emits no roundRect for it.
+          const tagHasBackground = !!tag && !tag.classList.contains('phase-tag');
           cells.push({
             row: rowIdx,
             col: colIdx,
@@ -228,6 +265,25 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
             weight: cs.fontWeight,
             align: cs.textAlign,
             transform: cs.textTransform,
+            letterSpacing: parseFloat(cs.letterSpacing) || 0,
+            fontFamily: cs.fontFamily,
+            padTop: parseFloat(cs.paddingTop) || 0,
+            padLeft: parseFloat(cs.paddingLeft) || 0,
+            padRight: parseFloat(cs.paddingRight) || 0,
+            lineHeight: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2,
+            ...(tag && tagRect && tagCs
+              ? {
+                pill: {
+                  bounds: relBounds(tagRect),
+                  color: tagCs.color,
+                  fontSize: parseFloat(tagCs.fontSize),
+                  letterSpacing: parseFloat(tagCs.letterSpacing) || 0,
+                  fontFamily: tagCs.fontFamily,
+                  weight: tagCs.fontWeight,
+                  hasBackground: tagHasBackground,
+                },
+              }
+              : {}),
           });
           colIdx += (cell as HTMLTableCellElement).colSpan || 1;
         });
@@ -236,10 +292,32 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
       return { rows: rows.length, cols, cells, colWidths, rowHeights };
     };
 
+    // Capture a simple filled-box descriptor (background, corner radius, shadow)
+    // so single-rect components like `.takeaway` can be drawn as a native
+    // roundRect instead of a resampled raster. Text inside stays native (it is
+    // measured + painted separately on top), so only the chrome is described.
+    const collectBox = (el: Element): {
+      fill: string;
+      radius: number;
+      boxShadow: string;
+    } => {
+      const cs = getComputedStyle(el);
+      const radius = Math.max(
+        parseFloat(cs.borderTopLeftRadius) || 0,
+        parseFloat(cs.borderTopRightRadius) || 0,
+        parseFloat(cs.borderBottomLeftRadius) || 0,
+        parseFloat(cs.borderBottomRightRadius) || 0,
+      );
+      return { fill: cs.backgroundColor, radius, boxShadow: cs.boxShadow };
+    };
+
     const collectMeta = (el: Element): Record<string, unknown> | undefined => {
       const meta: Record<string, unknown> = {};
       if (el.tagName === 'TABLE') {
         Object.assign(meta, collectTable(el));
+      }
+      if (el.matches('.takeaway')) {
+        meta.box = collectBox(el);
       }
       if (
         el.matches('.quad,.guard-grid,.score-row,.gap-map,.process-flow,.roadmap-grid,.stat-cols,.benefit-cols,.next-cols,.calc')
@@ -272,6 +350,12 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
       nodes.forEach((el, idx) => {
         if (seenNodes.has(el)) return;
         seenNodes.add(el);
+        // A `.phase-tag` inside a data table is a label-only pill with NO
+        // background. Its blue mono label is drawn by the table mapper (via the
+        // captured cell `pill`), so emitting a standalone spec here would only
+        // add a spurious pale roundRect the browser never paints. Skip it.
+        // (`.tag` pills DO carry a real background and are kept.)
+        if (el.classList.contains('phase-tag') && el.closest('table.data-table')) return;
         const rect = el.getBoundingClientRect();
         if (rect.width < 2 || rect.height < 2) return;
         const id = `html2pptx-component-${specs.length}`;
@@ -293,6 +377,83 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
   }, selectors);
 }
 
+/** A solid-colour legend marker box recovered for native emission. */
+export interface SwatchBox {
+  bounds: { x: number; y: number; w: number; h: number };
+  /** Computed background colour (rgb/rgba string). */
+  color: string;
+  radius: number;
+}
+
+/**
+ * Recover legend swatch boxes (`.swatch` colour markers) on the current slide.
+ *
+ * A `.radar-legend` (and similar legends) is measured as a single text block, so
+ * `applyTextExclusion` sets `visibility:hidden` on the whole legend before raster
+ * capture. Its child `.swatch` spans carry no text of their own — they are pure
+ * solid-colour boxes — but they inherit the legend's hidden visibility, so the
+ * generic decompose pass (which skips `visibility:hidden` elements) drops them and
+ * the coloured squares vanish from the output, leaving the legend labels running
+ * together. `getBoundingClientRect` still returns valid layout for hidden elements,
+ * so we capture each swatch's box + own background colour here and emit it as a
+ * native solid rect in assemble, independent of the legend's text-exclusion state.
+ */
+export async function discoverLegendSwatches(page: Page): Promise<SwatchBox[]> {
+  return page.evaluate(() => {
+    const slide = document.querySelector('.slide.current');
+    const stage = document.getElementById('stage');
+    if (!slide || !stage) return [] as Array<{
+      bounds: { x: number; y: number; w: number; h: number };
+      color: string;
+      radius: number;
+    }>;
+
+    const stageRect = stage.getBoundingClientRect();
+    const parseAlpha = (color: string): number => {
+      const m = color.match(/rgba?\(([^)]+)\)/);
+      if (!m) return 1;
+      const parts = m[1].split(',').map((v) => v.trim());
+      return parts.length >= 4 ? parseFloat(parts[3]) : 1;
+    };
+
+    const boxes: Array<{
+      bounds: { x: number; y: number; w: number; h: number };
+      color: string;
+      radius: number;
+    }> = [];
+
+    slide.querySelectorAll('.swatch').forEach((el) => {
+      const cs = getComputedStyle(el);
+      // Skip a swatch the author themselves hid (display:none); an inherited
+      // visibility:hidden from text exclusion is expected and is exactly why the
+      // box must be recovered here.
+      if (cs.display === 'none') return;
+      const bg = cs.backgroundColor;
+      if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)' || parseAlpha(bg) < 0.05) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return;
+      const radius = Math.max(
+        parseFloat(cs.borderTopLeftRadius) || 0,
+        parseFloat(cs.borderTopRightRadius) || 0,
+        parseFloat(cs.borderBottomLeftRadius) || 0,
+        parseFloat(cs.borderBottomRightRadius) || 0,
+      );
+      boxes.push({
+        bounds: {
+          x: rect.left - stageRect.left,
+          y: rect.top - stageRect.top,
+          w: rect.width,
+          h: rect.height,
+        },
+        color: bg,
+        radius,
+      });
+    });
+
+    return boxes;
+  });
+}
+
 /** Selectors for component roots that matched the registry (used to skip generic decompose). */
 export function selectorsForSpecs(specs: ComponentSpec[]): string[] {
   const selectors = new Set<string>();
@@ -302,4 +463,33 @@ export function selectorsForSpecs(specs: ComponentSpec[]): string[] {
     }
   }
   return [...selectors];
+}
+
+/**
+ * Order component specs so a container paints beneath the components it encloses.
+ *
+ * Components are appended to the spTree in array order (earlier = lower z). When a
+ * container component (e.g. a `.quad` grid that draws opaque `.tile` card fills)
+ * is discovered *after* a component nested inside it (e.g. a `.tile-ic` icon, which
+ * is rasterized as its own picture), the container's fill paints over the inner
+ * component and hides it. That is the icon-on-card occlusion: the registry visits
+ * `.tile-ic` before `.quad`, so the gray card fill lands on top of the icon.
+ *
+ * Sorting by descending bounds area is a total order consistent with geometric
+ * containment — a container is always strictly larger than what it contains — so
+ * an enclosing component sorts first (lower z) and the components nested inside it
+ * paint on top. The sort is stabilized on the original discovery index, so equal-
+ * area components keep their order and components that don't nest one inside the
+ * other are unaffected (their relative z-order is irrelevant when they don't
+ * overlap, and preserved when they tie on area).
+ */
+export function orderComponentsForPaint(specs: ComponentSpec[]): ComponentSpec[] {
+  const indexed = specs.map((spec, index) => ({ spec, index }));
+  indexed.sort((a, b) => {
+    const areaA = a.spec.bounds.w * a.spec.bounds.h;
+    const areaB = b.spec.bounds.w * b.spec.bounds.h;
+    if (areaA !== areaB) return areaB - areaA;
+    return a.index - b.index;
+  });
+  return indexed.map((entry) => entry.spec);
 }

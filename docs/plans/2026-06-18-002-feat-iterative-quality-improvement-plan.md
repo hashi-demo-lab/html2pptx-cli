@@ -15,7 +15,7 @@ related:
 
 ## Summary
 
-Drive html2pptx export quality from its current baseline (**1/27 Pickles slides
+Drive html2pptx export quality from its current baseline (**1/27 sample-deck slides
 pass** the 1% full-slide diff gate) to a high-fidelity, shippable deck through a
 **measured, regression-guarded loop**: convert → score against the
 [Quality Rubric](../quality-rubric.md) → implement the single
@@ -90,7 +90,7 @@ table in `analysis-visual-diff.md`.
 
 ## Validation strategy
 
-- **Automated oracle:** `html2pptx diff fixtures/pickles/index.html out.pptx
+- **Automated oracle:** `html2pptx diff fixtures/sample-deck/index.html out.pptx
   --keep diff-artifacts --threshold 0.01` → `report.json` drives D1/D4/D6.
 - **Regression guard (hard rule):** after each change, recompute the rubric. A
   change is accepted **only if** deck score is ≥ previous **and** no slide's D1

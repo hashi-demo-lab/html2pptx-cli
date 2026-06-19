@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  advanceCorrectionPx,
   appendTextRuns,
   formatTextRunContent,
   isExportableRun,
+  isMultilineRun,
   parseCssColor,
   textRunToOptions,
 } from '../../src/text/textbox.js';
@@ -28,6 +30,27 @@ describe('appendTextRuns', () => {
 
     appendTextRuns(builder, result);
     expect(appended).toEqual(['Heading']);
+  });
+
+  it('emits one text box per per-line run, each at its own bounds', () => {
+    const calls: Array<{ text: string; bounds: { y: number } }> = [];
+    const builder = {
+      appendTextBox: (bounds: { y: number }, opts: { text: string }) => {
+        calls.push({ text: opts.text, bounds });
+      },
+    } as unknown as SpTreeBuilder;
+
+    // Two runs from one <br>-split element: same x/size, stacked y, distinct idx.
+    const result: MeasureResult = {
+      runs: [
+        { t: 'AI Readiness', x: 64, y: 200, w: 300, h: 53, size: 48, weight: '600', color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'h1', idx: 0 },
+        { t: 'Assessment', x: 64, y: 253, w: 260, h: 53, size: 48, weight: '600', color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'h1', idx: 1 },
+      ],
+    };
+
+    appendTextRuns(builder, result);
+    expect(calls.map((c) => c.text)).toEqual(['AI Readiness', 'Assessment']);
+    expect(calls[1].bounds.y).toBeGreaterThan(calls[0].bounds.y);
   });
 });
 
@@ -56,6 +79,76 @@ describe('textRunToOptions', () => {
 
   it('parses hsl colors', () => {
     expect(parseCssColor('hsl(210, 100%, 50%)')).toMatchObject({ r: 0, g: 128, b: 255, alpha: 1 });
+  });
+
+  it('wraps multi-line paragraph runs so they reflow inside their column', () => {
+    // A 3-line bullet (h ≈ 4.5× font size) must wrap, else PowerPoint's default
+    // wrap="none" renders it on one line that bleeds across the column.
+    const bullet = textRunToOptions({
+      t: 'A new module queues behind the platform team...',
+      x: 82, y: 210, w: 532, h: 63, size: 14, weight: '400',
+      color: 'rgb(82,82,82)', align: 'left', transform: 'none', tag: 'li',
+    });
+    expect(bullet.wrap).toBe(true);
+  });
+
+  it('leaves single-line runs unwrapped (wrap="none" preserved)', () => {
+    const heading = textRunToOptions({
+      t: 'Manual authoring',
+      x: 141, y: 173, w: 132, h: 19, size: 16, weight: '600',
+      color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'h3',
+    });
+    expect(heading.wrap).toBe(false);
+  });
+});
+
+describe('advanceCorrectionPx', () => {
+  const bodyRun: TextRun = {
+    t: 'A new module queues behind the platform team, then moves through design,',
+    x: 82, y: 210, w: 495, h: 18, size: 14, weight: '400',
+    color: 'rgb(82,82,82)', align: 'left', transform: 'none', tag: 'li',
+  };
+
+  it('adds a small positive tracking proportional to the run average advance', () => {
+    const correction = advanceCorrectionPx(bodyRun);
+    // ~0.2% of the average glyph advance (run.w / glyphs); strictly positive but
+    // sub-pixel so a single line shifts back to its measured width without
+    // visibly over-tracking.
+    const avgAdvance = bodyRun.w / bodyRun.t.length;
+    expect(correction).toBeCloseTo(0.002 * avgAdvance, 6);
+    expect(correction).toBeGreaterThan(0);
+    expect(correction).toBeLessThan(0.05);
+  });
+
+  it('feeds into textRunToOptions on top of any CSS letter-spacing', () => {
+    const opts = textRunToOptions({ ...bodyRun, letterSpacing: '0.16px' });
+    expect(opts.letterSpacingPx).toBeCloseTo(0.16 + advanceCorrectionPx(bodyRun), 6);
+  });
+
+  it('skips headings above the body-text size band (they render wide, not narrow)', () => {
+    expect(advanceCorrectionPx({ ...bodyRun, size: 24, w: 400, h: 28 })).toBe(0);
+  });
+
+  it('skips wrapped multi-line runs and single-glyph runs', () => {
+    expect(advanceCorrectionPx({ ...bodyRun, h: 63 })).toBe(0);
+    expect(advanceCorrectionPx({ ...bodyRun, t: 'x', w: 8 })).toBe(0);
+  });
+});
+
+describe('isMultilineRun', () => {
+  const baseRun: TextRun = {
+    t: 'x', x: 0, y: 0, w: 100, h: 20, size: 14, weight: '400',
+    color: 'rgb(0,0,0)', align: 'left', transform: 'none', tag: 'li',
+  };
+
+  it('flags runs whose box is at least 2× the font size', () => {
+    expect(isMultilineRun({ ...baseRun, size: 14, h: 28 })).toBe(true);
+    expect(isMultilineRun({ ...baseRun, size: 14, h: 63 })).toBe(true);
+  });
+
+  it('does not flag single-line runs shorter than 2× the font size', () => {
+    expect(isMultilineRun({ ...baseRun, size: 16, h: 19 })).toBe(false);
+    expect(isMultilineRun({ ...baseRun, size: 10, h: 18 })).toBe(false);
   });
 });
 

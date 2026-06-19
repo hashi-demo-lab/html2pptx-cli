@@ -50,6 +50,34 @@ export function canonicalizeContentTypesXml(xml: string): string {
 }
 
 /**
+ * Repair a slideMaster's layout relationships so each `slideLayoutN.xml` part is
+ * referenced exactly once. The vendored seed (generated via python-pptx) ships a
+ * master whose rels reference one layout twice and leave another orphaned (e.g.
+ * `rId7 → slideLayout1` while `slideLayout7.xml` is unreferenced) — a duplicate
+ * reference + orphaned part that makes PowerPoint prompt to repair (its repair
+ * fixes exactly this). Repoint each duplicate reference to an orphaned layout,
+ * preserving rIds so the slideMaster's `sldLayoutIdLst` stays valid.
+ */
+export function repairLayoutRels(xml: string, layoutParts: Set<string>): string {
+  const referenced = [...xml.matchAll(/Target="\.\.\/slideLayouts\/(slideLayout\d+\.xml)"/g)].map((m) => m[1]);
+  const orphans = [...layoutParts]
+    .filter((l) => !referenced.includes(l))
+    .sort((a, b) => parseInt(a.match(/\d+/)![0], 10) - parseInt(b.match(/\d+/)![0], 10));
+  if (orphans.length === 0) return xml;
+
+  const seen = new Set<string>();
+  let oi = 0;
+  return xml.replace(/(Target=")\.\.\/slideLayouts\/(slideLayout\d+\.xml)(")/g, (full, pre, layout, post) => {
+    if (!seen.has(layout)) {
+      seen.add(layout);
+      return full;
+    }
+    if (oi < orphans.length) return `${pre}../slideLayouts/${orphans[oi++]}${post}`;
+    return full;
+  });
+}
+
+/**
  * Re-emit a saved package buffer as a clean OPC zip:
  *  - drop ZIP directory entries (names ending in `/`). OPC part names never end
  *    in `/`; jszip writes folder entries that PowerPoint's strict reader repairs
@@ -67,10 +95,18 @@ async function canonicalizePackage(buffer: Buffer): Promise<Buffer> {
       return a < b ? -1 : a > b ? 1 : 0;
     });
 
+  const layoutParts = new Set(
+    fileNames
+      .filter((n) => /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(n))
+      .map((n) => path.posix.basename(n)),
+  );
+
   const out = new JSZip();
   for (const name of fileNames) {
     if (name === CONTENT_TYPES_PART) {
       out.file(name, canonicalizeContentTypesXml(await src.files[name].async('string')));
+    } else if (/^ppt\/slideMasters\/_rels\/slideMaster\d+\.xml\.rels$/.test(name)) {
+      out.file(name, repairLayoutRels(canonicalizeRelsXml(await src.files[name].async('string')), layoutParts));
     } else if (name.endsWith('.rels')) {
       out.file(name, canonicalizeRelsXml(await src.files[name].async('string')));
     } else {

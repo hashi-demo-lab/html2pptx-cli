@@ -24,6 +24,37 @@ export interface AdaptiveRasterCaptureOptions extends RasterCaptureOptions {
   nativeCoversVisuals?: boolean;
 }
 
+/**
+ * Hide component text (kept native and painted as overlay boxes) before raster
+ * capture of the surrounding geometry.
+ *
+ * HTML elements are hidden with `visibility:hidden`, which preserves their layout.
+ * SVG `<text>`/`<tspan>` nodes are special: hiding them with visibility:hidden or
+ * opacity:0 makes Chromium recompute the SVG's painted viewport for the
+ * `preserveAspectRatio` ("xMidYMid meet") centring inside an `overflow:hidden`
+ * box, which SHIFTS and rescales the rasterized geometry away from the browser
+ * layout. (On the radar chart this enlarges and lowers the pentagon so it collides
+ * with the native axis-label boxes.) Zeroing the ink (fill/stroke) instead keeps
+ * each glyph fully in layout and paint flow — so the geometry rasterizes exactly
+ * as the browser shows it — while the label ink simply disappears.
+ */
+export async function hideComponentTextForRaster(page: Page, selectors: string[]): Promise<void> {
+  if (selectors.length === 0) return;
+  await page.evaluate((sels) => {
+    for (const sel of sels) {
+      document.querySelectorAll(sel).forEach((el) => {
+        if (el instanceof SVGTextElement || el instanceof SVGTSpanElement) {
+          const style = (el as unknown as SVGElement).style;
+          style.fill = 'transparent';
+          style.stroke = 'none';
+        } else {
+          (el as HTMLElement).style.visibility = 'hidden';
+        }
+      });
+    }
+  }, selectors);
+}
+
 /** Whether a PNG buffer contains pixels that are not fully transparent stage background. */
 export function pngHasVisibleContent(
   pngBuffer: Buffer,

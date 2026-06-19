@@ -2,14 +2,33 @@ import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
 import { pxToFontSz } from '../../coords.js';
 import { XML_ATTR_NAME } from '../../pptx/xml-attrs.js';
 import { boundsFromPx } from '../../pptx/sp-tree.js';
+import type { TextBoxOptions } from '../../pptx/sp-tree.js';
 import { graphicFrameXfrm } from '../../pptx/shapes.js';
 import type { EmuBounds } from '../../pptx/shapes.js';
 import type { TextRun } from '../../text/measure.js';
 import { isTableCellRun } from '../../text/table-text.js';
-import { parseCssColor } from '../../text/textbox.js';
+import { firstFontFamily, parseCssColor } from '../../text/textbox.js';
 import type { MapperContext, MapperResult } from '../component-registry.js';
 
 const TABLE_URI = 'http://schemas.openxmlformats.org/drawingml/2006/table';
+
+export interface PillData {
+  /** Slide-relative px bounds of the pill span itself. */
+  bounds: { x: number; y: number; w: number; h: number };
+  color: string;
+  fontSize: number;
+  letterSpacing: number;
+  /** Computed CSS font-family of the pill label; first family → label typeface. */
+  fontFamily?: string;
+  /** Computed CSS font-weight of the pill label (>=600 → bold run). */
+  weight?: string;
+  /**
+   * Whether the pill paints its own background box. `.tag` pills do (the tag
+   * mapper emits a roundRect under the label); `.phase-tag` is label-only, so
+   * its standalone spec is skipped and only this label is drawn.
+   */
+  hasBackground?: boolean;
+}
 
 export interface TableCellData {
   row: number;
@@ -22,7 +41,27 @@ export interface TableCellData {
   weight?: string;
   align?: string;
   transform?: string;
+  /** CSS letter-spacing in px on the cell (emitted as a:rPr@spc). */
+  letterSpacing?: number;
+  /** Computed CSS font-family list; first family → a:latin@typeface. */
+  fontFamily?: string;
+  /** Computed CSS cell padding (px) → a:tcPr cell margins. */
+  padTop?: number;
+  padLeft?: number;
+  padRight?: number;
+  /** Computed CSS line-height (px). */
+  lineHeight?: number;
+  /** When set, the cell's text is a `.tag` pill drawn centred over its own box. */
+  pill?: PillData;
 }
+
+const EMU_PER_PX = 9525;
+/**
+ * LibreOffice places the first text line a touch higher than the CSS box; this
+ * vertical nudge (≈0.67px) on marT lands single-line cell text on the browser
+ * baseline. Empirically tuned against slide 16 (padTop 7px → marT 73000).
+ */
+const CELL_MARGIN_TOP_NUDGE_EMU = 6350;
 
 export interface TableStructure {
   rows: number;
@@ -94,30 +133,93 @@ function buildCell(tc: TableCellData): XElement {
   if (pPrAttrs.length > 0) {
     paragraphChildren.push(new XElement(A.pPr, ...pPrAttrs));
   }
-  paragraphChildren.push(
-    new XElement(
-      A.r,
+  // Pill cells: the label is drawn as a centred text box over the pill's own box
+  // (pillTextBox) so it sits inside the native pill background. Drawing it here
+  // too would ghost a top-left, wrong-coloured copy of the label.
+  if (!tc.pill) {
+    const rPrChildren: Array<XAttribute | XElement> = [
+      new XAttribute('lang', 'en-US'),
+      new XAttribute('sz', sz),
+      new XAttribute('dirty', '0'),
+    ];
+    if (parseInt(tc.weight ?? '400', 10) >= 600) rPrChildren.push(new XAttribute('b', '1'));
+    // CSS letter-spacing on .data-table cells widens runs; omitting it narrows
+    // every cell's text and drifts it left, ghosting long rows. Emit as @spc.
+    if (tc.letterSpacing) {
+      rPrChildren.push(new XAttribute('spc', String(Math.round(tc.letterSpacing * 75))));
+    }
+    rPrChildren.push(
+      new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, textColor))),
+    );
+    // Without an explicit typeface the a:tbl falls back to a narrower default
+    // font (≈9% short over a long line), the dominant single-line ghost. Pin
+    // the cell's real family so glyph widths match the browser, like U4 text.
+    const typeface = firstFontFamily(tc.fontFamily);
+    if (typeface) {
+      rPrChildren.push(new XElement(A.latin, new XAttribute(NoNamespace.typeface, typeface)));
+    }
+    paragraphChildren.push(
       new XElement(
-        A.rPr,
-        new XAttribute('lang', 'en-US'),
-        new XAttribute('sz', sz),
-        new XAttribute('dirty', '0'),
-        ...(parseInt(tc.weight ?? '400', 10) >= 600 ? [new XAttribute('b', '1')] : []),
-        new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, textColor))),
+        A.r,
+        new XElement(A.rPr, ...rPrChildren),
+        new XElement(A.t, formatCellText(tc)),
       ),
-      new XElement(A.t, formatCellText(tc)),
-    ),
-    new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),
-  );
+    );
+  }
+  paragraphChildren.push(new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')));
+
+  // Cell insets live on a:tcPr (marL/T/R/B) — LibreOffice ignores a:bodyPr
+  // insets inside a:tbl. Derive them from the cell's real CSS padding so the
+  // text starts where the browser does and wraps at the same width (matters for
+  // multi-line matrix cells). marT gets a small nudge for LibreOffice's higher
+  // first-line placement, which otherwise ghosts every row ~2px high.
+  const tcPrAttrs = (tc.padTop !== undefined)
+    ? [
+      new XAttribute('marL', String(Math.round((tc.padLeft ?? 0) * EMU_PER_PX))),
+      new XAttribute('marR', String(Math.round((tc.padRight ?? 0) * EMU_PER_PX))),
+      new XAttribute('marT', String(Math.round(tc.padTop * EMU_PER_PX) + CELL_MARGIN_TOP_NUDGE_EMU)),
+      new XAttribute('marB', '0'),
+    ]
+    : [];
 
   return new XElement(
     A.tc,
-    new XElement(A.txBody, new XElement(A.bodyPr, new XAttribute('anchor', 't')), new XElement(A.lstStyle), new XElement(
-      A.p,
-      ...paragraphChildren,
-    )),
-    new XElement(A.tcPr, ...tcPrChildren),
+    new XElement(
+      A.txBody,
+      new XElement(A.bodyPr, new XAttribute('anchor', 't')),
+      new XElement(A.lstStyle),
+      new XElement(A.p, ...paragraphChildren),
+    ),
+    new XElement(A.tcPr, ...tcPrAttrs, ...tcPrChildren),
   );
+}
+
+/**
+ * A pill cell's label as a deferred text box over the pill's text box. The
+ * background roundRect is emitted by the tag mapper; routing the label through
+ * the deferred-text band keeps it painting above that roundRect (top-anchored,
+ * matching the U4 freestanding-run model) instead of being hidden behind it.
+ */
+export function pillTextBox(tc: TableCellData): { bounds: EmuBounds; options: TextBoxOptions } {
+  const pill = tc.pill!;
+  const { r, g, b } = parseCssColor(pill.color);
+  // Label-only pills (`.phase-tag`) are blue mono text; pinning the pill's real
+  // family keeps glyph widths matching the browser (and the mono look), exactly
+  // like cell body text does for the a:tbl runs.
+  const typeface = firstFontFamily(pill.fontFamily);
+  return {
+    bounds: boundsFromPx(pill.bounds.x, pill.bounds.y, pill.bounds.w, pill.bounds.h),
+    options: {
+      text: formatCellText(tc),
+      fontSizePx: pill.fontSize,
+      color: { r, g, b },
+      align: 'center',
+      letterSpacingPx: pill.letterSpacing || undefined,
+      ...(typeface ? { typeface } : {}),
+      ...(parseInt(pill.weight ?? '400', 10) >= 600 ? { bold: true } : {}),
+      name: `Pill ${formatCellText(tc)}`,
+    },
+  };
 }
 
 /** Build native p:graphicFrame / a:tbl stub for a structured table. */
@@ -148,6 +250,18 @@ export function buildTableGraphicFrame(
   }
 
   const tbl = new XElement(A.tbl);
+  // Without an explicit tblPr, PowerPoint/LibreOffice apply a default table
+  // style that paints its own (dark) grid + banding over our cells, ghosting
+  // every border. Pin the built-in "No Style, No Grid" style and disable
+  // first-row/banding so only our explicit a:tcPr borders render.
+  tbl.add(
+    new XElement(
+      A.tblPr,
+      new XAttribute('firstRow', '0'),
+      new XAttribute('bandRow', '0'),
+      new XElement(A.tableStyleId, '{2D5ABB26-0587-4C30-8999-92F81FD0307C}'),
+    ),
+  );
   tbl.add(tblGrid);
 
   const rowCount = Math.max(1, structure.rows);
@@ -260,11 +374,28 @@ export function mapTableComponent(ctx: MapperContext): MapperResult {
     name: spec.dataName ? `Table ${spec.dataName}` : 'Data table',
   });
 
+  // Body/header text stays in the a:tbl cells (their vertical placement tracks
+  // the browser well). Pill labels are the exception: the a:tbl cell is left
+  // empty (buildCell) and the label is drawn as a deferred text box over the
+  // pill's own box, so it paints above the native pill background.
+  const deferredTextBoxes = structure.cells
+    .filter((cell) => cell.pill)
+    .map((cell) => pillTextBox(cell));
+
   return {
     shapes: [shape],
+    deferredTextBoxes,
     rasterizeSubtree: false,
     preserveNativeOnRasterFallback: true,
-    textExclusions: [`${spec.rootSelector} th`, `${spec.rootSelector} td`, `${spec.rootSelector} .tag`],
+    // `.phase-tag` joins `.tag` here: its label is drawn as a deferred text box
+    // (pillTextBox), so it must be hidden before any raster fallback capture to
+    // avoid a doubled label.
+    textExclusions: [
+      `${spec.rootSelector} th`,
+      `${spec.rootSelector} td`,
+      `${spec.rootSelector} .tag`,
+      `${spec.rootSelector} .phase-tag`,
+    ],
     nextShapeId: shapeIdStart + 1,
   };
 }

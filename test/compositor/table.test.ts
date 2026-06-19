@@ -178,6 +178,127 @@ describe('table mapper', () => {
     expect(matrixResult.textExclusions).toContain('.data-table.matrix .tag');
   });
 
+  it('pins the no-style/no-grid table style so the default grid is suppressed', () => {
+    const frame = buildTableGraphicFrame(
+      4,
+      boundsFromPx(0, 0, 400, 120),
+      { rows: 1, cols: 1, cells: [{ row: 0, col: 0, text: 'A' }] },
+    );
+    const tbl = frame.element(A.graphic)?.element(A.graphicData)?.element(A.tbl);
+    const children = tbl!.elements().map((e) => e.name.localName);
+    // tblPr must be the first child of a:tbl (schema order), before tblGrid.
+    expect(children[0]).toBe('tblPr');
+    const tblPr = tbl!.element(A.tblPr);
+    expect(tblPr?.attribute('firstRow')?.value).toBe('0');
+    expect(tblPr?.attribute('bandRow')?.value).toBe('0');
+    expect(tblPr?.element(A.tableStyleId)?.value).toBe('{2D5ABB26-0587-4C30-8999-92F81FD0307C}');
+  });
+
+  it('emits cell margins from CSS padding (+ a top nudge) and pins the typeface', () => {
+    const frame = buildTableGraphicFrame(
+      4,
+      boundsFromPx(0, 0, 400, 120),
+      {
+        rows: 1,
+        cols: 1,
+        cells: [{
+          row: 0, col: 0, text: 'No tests',
+          color: 'rgb(82,82,82)', fontSize: 12, letterSpacing: 0.16,
+          fontFamily: '"IBM Plex Sans", Arial', padTop: 7, padLeft: 10, padRight: 10,
+        }],
+      },
+    );
+    const tc = frame.element(A.graphic)?.element(A.graphicData)?.element(A.tbl)
+      ?.elements().find((e) => e.name.localName === 'tr')
+      ?.elements().find((e) => e.name.localName === 'tc');
+    const tcPr = tc?.element(A.tcPr);
+    expect(Number(tcPr?.attribute('marL')?.value)).toBe(Math.round(10 * 9525));
+    expect(Number(tcPr?.attribute('marR')?.value)).toBe(Math.round(10 * 9525));
+    // marT = padTop*EMU + nudge; strictly greater than the raw padding EMU.
+    expect(Number(tcPr?.attribute('marT')?.value)).toBeGreaterThan(Math.round(7 * 9525));
+    const rPr = tc?.element(A.txBody)?.element(A.p)?.element(A.r)?.element(A.rPr);
+    expect(rPr?.attribute('spc')?.value).toBe(String(Math.round(0.16 * 75)));
+    expect(rPr?.element(A.latin)?.attribute('typeface')?.value).toBe('IBM Plex Sans');
+  });
+
+  it('leaves pill cells empty in the a:tbl and emits a deferred centred pill label', () => {
+    const result = mapTableComponent({
+      spec: {
+        id: 'data-table',
+        rootSelector: '.data-table',
+        bounds: { x: 64, y: 180, w: 1152, h: 320 },
+        classes: ['data-table', 'compact'],
+        tagName: 'TABLE',
+        meta: {
+          rows: 1,
+          cols: 1,
+          cells: [{
+            row: 0, col: 0, text: 'Quality',
+            pill: { bounds: { x: 1010, y: 210, w: 60, h: 22 }, color: 'rgb(105,41,196)', fontSize: 12, letterSpacing: 0.32 },
+          }],
+        },
+      },
+      shapeIdStart: 5,
+    });
+
+    // Pill cell body must be empty (no a:r) — the label is drawn over the pill.
+    const tc = result.shapes[0].element(A.graphic)?.element(A.graphicData)?.element(A.tbl)
+      ?.elements().find((e) => e.name.localName === 'tr')
+      ?.elements().find((e) => e.name.localName === 'tc');
+    expect(tc?.element(A.txBody)?.element(A.p)?.element(A.r)).toBeNull();
+
+    // A deferred, centre-aligned pill label is emitted in the pill's colour.
+    expect(result.deferredTextBoxes).toHaveLength(1);
+    const pill = result.deferredTextBoxes![0];
+    expect(pill.options.text).toBe('Quality');
+    expect(pill.options.align).toBe('center');
+    expect(pill.options.color).toEqual({ r: 105, g: 41, b: 196 });
+  });
+
+  it('renders a label-only .phase-tag pill as a blue mono label with no background box', () => {
+    const result = mapTableComponent({
+      spec: {
+        id: 'data-table',
+        rootSelector: '.data-table',
+        bounds: { x: 64, y: 180, w: 1152, h: 320 },
+        classes: ['data-table'],
+        tagName: 'TABLE',
+        meta: {
+          rows: 1,
+          cols: 1,
+          cells: [{
+            row: 0, col: 0, text: 'Phase 1',
+            // `.phase-tag`: blue mono text, no background of its own.
+            pill: {
+              bounds: { x: 976, y: 210, w: 48, h: 14 },
+              color: 'rgb(15, 98, 254)', fontSize: 11, letterSpacing: 0,
+              fontFamily: '"IBM Plex Mono", Menlo, monospace', weight: '600', hasBackground: false,
+            },
+          }],
+        },
+      },
+      shapeIdStart: 5,
+    });
+
+    // The a:tbl cell stays empty — the label is the deferred text box, not a cell run.
+    const tc = result.shapes[0].element(A.graphic)?.element(A.graphicData)?.element(A.tbl)
+      ?.elements().find((e) => e.name.localName === 'tr')
+      ?.elements().find((e) => e.name.localName === 'tc');
+    expect(tc?.element(A.txBody)?.element(A.p)?.element(A.r)).toBeNull();
+
+    // One deferred label: blue, mono typeface, bold, centred over its own glyph box.
+    expect(result.deferredTextBoxes).toHaveLength(1);
+    const label = result.deferredTextBoxes![0];
+    expect(label.options.text).toBe('Phase 1');
+    expect(label.options.color).toEqual({ r: 15, g: 98, b: 254 });
+    expect(label.options.align).toBe('center');
+    expect(label.options.typeface).toBe('IBM Plex Mono');
+    expect(label.options.bold).toBe(true);
+
+    // `.phase-tag` is hidden before any raster fallback so its label is not doubled.
+    expect(result.textExclusions).toContain('.data-table .phase-tag');
+  });
+
   it('falls back to raster when no cell structure is available', () => {
     const result = mapTableComponent({
       spec: {

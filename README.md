@@ -7,8 +7,8 @@ Convert deck-shaped HTML (`#stage` 1280×720, `.slide` sections) to editable 16:
 ```bash
 npm install
 npm run build
-html2pptx convert fixtures/pickles/index.html -o out.pptx
-html2pptx diff fixtures/pickles/index.html out.pptx
+html2pptx convert fixtures/sample-deck/index.html -o out.pptx
+html2pptx diff fixtures/sample-deck/index.html out.pptx
 ```
 
 ## Prerequisites

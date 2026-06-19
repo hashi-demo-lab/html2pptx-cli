@@ -18,6 +18,13 @@ export interface TextBoxOptions {
   letterSpacingPx?: number;
   typeface?: string;
   name?: string;
+  /**
+   * Wrap text to the box width (a:bodyPr@wrap="square") instead of letting it
+   * overflow on a single line (the default "none"). Set for measured runs whose
+   * box spans multiple text lines — e.g. before/after bullets — so PowerPoint
+   * reflows them inside the column instead of bleeding off the slide edge.
+   */
+  wrap?: boolean;
 }
 
 /**
@@ -181,9 +188,15 @@ function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOption
       P.txBody,
       new XElement(
         A.bodyPr,
-        new XAttribute('wrap', 'none'),
+        new XAttribute('wrap', options.wrap ? 'square' : 'none'),
         new XAttribute('rtlCol', '0'),
-        new XAttribute('anchor', 't'),
+        // measure.ts gives each single-line run the full line-box (line-height)
+        // as its bounds; the browser centres the glyph in that box via half-
+        // leading, so top-anchoring lifts the text ~half a leading above where
+        // the browser paints it (a constant per-line ghost on dense text).
+        // Centre single-line runs to match; wrapped runs stay top-anchored so
+        // their first line starts at the box top like the browser's block.
+        new XAttribute('anchor', options.wrap ? 't' : 'ctr'),
         new XAttribute('lIns', '0'),
         new XAttribute('tIns', '0'),
         new XAttribute('rIns', '0'),

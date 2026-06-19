@@ -128,11 +128,14 @@ describe('sp-tree compositor', () => {
     expect(new Set(ids).size).toBe(10);
   });
 
-  it('builds 3-slide presentation with 2 embedded images', async () => {
+  it('dedupes byte-identical images across slides into one media part', async () => {
     const pkg = await openTemplate();
     const pres = (await pkg.presentationPart())!;
     const relAlloc = await RelationshipAllocator.fromPackage(pkg);
 
+    // Same bytes embedded on two slides — must collapse to a single media part,
+    // each slide carrying its own relationship to the shared part (keeps both
+    // pictures rendering while shrinking the deck footprint; G0-clean on repair).
     const png = makePng(20, 20, [255, 255, 0, 255]);
 
     const slide1 = await getFirstSlide(pres);
@@ -154,6 +157,40 @@ describe('sp-tree compositor', () => {
     const slides = await (await reopened.presentationPart())!.slideParts();
     expect(slides).toHaveLength(3);
 
+    // Dedup: identical bytes share one media part.
+    const mediaParts = reopened.getParts().filter((p) => p.getUri().startsWith('/ppt/media/'));
+    expect(mediaParts).toHaveLength(1);
+
+    // Both pictures still render and resolve to the one shared media part.
+    for (const slidePart of [slides[0], slides[1]]) {
+      const spTree = (await slidePart.getXDocument()).root!.element(P.cSld)!.element(P.spTree)!;
+      const pics = spTree.elements(P.pic);
+      expect(pics).toHaveLength(1);
+      const blip = pics[0].descendants().find((el) => el.name.localName === 'blip');
+      const embedId = blip
+        ?.attributes()
+        .find((a) => a.name.localName === 'embed')?.value;
+      expect(embedId).toBeTruthy();
+      const rel = (await slidePart.getRelationships()).find((r) => r.getId() === embedId);
+      expect(rel).toBeTruthy();
+    }
+  });
+
+  it('writes distinct media parts for differing image bytes', async () => {
+    const pkg = await openTemplate();
+    const pres = (await pkg.presentationPart())!;
+    const relAlloc = await RelationshipAllocator.fromPackage(pkg);
+
+    const slide = await getFirstSlide(pres);
+    const builder = await SpTreeBuilder.create(pkg, slide, relAlloc);
+    await builder.appendPicture(makePng(20, 20, [255, 0, 0, 255]), boundsFromPx(10, 10, 20, 20));
+    await builder.appendPicture(makePng(20, 20, [0, 0, 255, 255]), boundsFromPx(40, 10, 20, 20));
+    await builder.finalize();
+
+    const outPath = path.join(tmpDir, 'distinct-media.pptx');
+    await writePackage(pkg, outPath);
+
+    const reopened = await reopenPptx(outPath);
     const mediaParts = reopened.getParts().filter((p) => p.getUri().startsWith('/ppt/media/'));
     expect(mediaParts).toHaveLength(2);
   });

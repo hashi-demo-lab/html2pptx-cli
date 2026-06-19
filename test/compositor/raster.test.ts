@@ -7,6 +7,7 @@ import { BrowserSession } from '../../src/browser/context.js';
 import { applyTextExclusion, clipHasVisibleContent } from '../../src/browser/text-exclusion.js';
 import {
   captureLayerRasterAdaptive,
+  hideComponentTextForRaster,
   pngHasVisibleContent,
 } from '../../src/compositor/raster.js';
 import { measureSlideText } from '../../src/text/measure.js';
@@ -58,6 +59,35 @@ const TEXT_ONLY_CLIP_HTML = `<!DOCTYPE html>
 <div id="stage">
   <section class="slide current">
     <span class="label">Hidden label</span>
+  </section>
+</div>
+</body>
+</html>`;
+
+// A radar-style SVG with an explicit viewBox taller than its CSS box, default
+// preserveAspectRatio ("xMidYMid meet") and overflow:hidden — the same shape that
+// triggers Chromium's geometry shift when axis-label text is hidden for raster.
+const RADAR_SVG_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  #stage { width: 1280px; height: 720px; position: relative; background: #fff; }
+  .slide { position: absolute; inset: 0; padding: 48px; visibility: hidden; }
+  .slide.current { visibility: visible; }
+  .radar { width: 340px; height: 274px; display: block; overflow: hidden; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <section class="slide current">
+    <svg viewBox="-36 0 372 300" class="radar">
+      <polygon points="150,40 254.6,116 214.7,239 85.3,239 45.4,116" fill="none" stroke="#999"/>
+      <text x="150" y="18" text-anchor="middle">Automation</text>
+      <text x="227.6" y="256" text-anchor="start">Security</text>
+      <text x="72.4" y="256" text-anchor="end">Lifecycle</text>
+    </svg>
   </section>
 </div>
 </body>
@@ -240,5 +270,34 @@ describe.skipIf(!browserAvailable)('captureLayerRasterAdaptive', () => {
       getComputedStyle(document.querySelector('.label')!).visibility,
     );
     expect(labelVisibility).toBe('hidden');
+  });
+
+  it('hides SVG text ink without shifting the rasterized geometry', async () => {
+    await loadDeck(RADAR_SVG_HTML, 'radar.html');
+    const page = session.page;
+
+    const outerPolyTop = () => page.evaluate(() => {
+      const stage = document.getElementById('stage')!.getBoundingClientRect();
+      const poly = document.querySelector('.radar polygon')!.getBoundingClientRect();
+      return poly.top - stage.top;
+    });
+
+    const before = await outerPolyTop();
+
+    // The fix: SVG <text> ink is zeroed, not visibility:hidden, so the geometry
+    // does not move. (visibility:hidden would shift the polygon ~10px.)
+    await hideComponentTextForRaster(page, ['.radar text']);
+
+    const after = await outerPolyTop();
+    expect(after).toBeCloseTo(before, 0);
+
+    const inkState = await page.evaluate(() => {
+      const t = document.querySelector('.radar text') as SVGTextElement;
+      const cs = getComputedStyle(t);
+      return { visibility: cs.visibility, fill: t.style.fill };
+    });
+    // Ink hidden via fill, glyph still laid out (visibility stays visible).
+    expect(inkState.fill).toBe('transparent');
+    expect(inkState.visibility).toBe('visible');
   });
 });

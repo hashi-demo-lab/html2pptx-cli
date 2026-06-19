@@ -11,15 +11,15 @@ origin: docs/brainstorms/2026-06-18-html-to-pptx-cli-requirements.md
 
 ## Summary
 
-Bootstrap a Node.js/TypeScript CLI that converts deck-shaped HTML (`#stage` 1280×720, `.slide` sections) into editable 16:9 PowerPoint using a layered compositor: Playwright for browser reference renders, OpenXmlSdkTs for native DrawingML layers with diff-gated raster fallback, and a LibreOffice-based visual-diff harness validated against a vendored Pickles fixture.
+Bootstrap a Node.js/TypeScript CLI that converts deck-shaped HTML (`#stage` 1280×720, `.slide` sections) into editable 16:9 PowerPoint using a layered compositor: Playwright for browser reference renders, OpenXmlSdkTs for native DrawingML layers with diff-gated raster fallback, and a LibreOffice-based visual-diff harness validated against a vendored sample-deck fixture.
 
 ---
 
 ## Problem Frame
 
-Teams author polished HTML slide decks as a portable, web-renderable format. Delivery often requires PowerPoint for client handoff, offline review, or corporate workflows. Existing paths fall short: pptxgenjs cannot express CSS gradients and weak shape fidelity; screenshot-only export preserves likeness but makes text uneditable; the Pickles `export-pptx.mjs` prototype proves text-over-background works but rasterizes entire visual layers.
+Teams author polished HTML slide decks as a portable, web-renderable format. Delivery often requires PowerPoint for client handoff, offline review, or corporate workflows. Existing paths fall short: pptxgenjs cannot express CSS gradients and weak shape fidelity; screenshot-only export preserves likeness but makes text uneditable; the sample deck's `export-pptx.mjs` prototype proves text-over-background works but rasterizes entire visual layers.
 
-This plan implements the purpose-built CLI described in the origin brainstorm (see origin: `docs/brainstorms/2026-06-18-html-to-pptx-cli-requirements.md`): browser as likeness reference, all text native and editable, native OOXML per visual layer with diff-gated raster fallback, validated against all 27 Pickles slides.
+This plan implements the purpose-built CLI described in the origin brainstorm (see origin: `docs/brainstorms/2026-06-18-html-to-pptx-cli-requirements.md`): browser as likeness reference, all text native and editable, native OOXML per visual layer with diff-gated raster fallback, validated against all 27 sample-deck slides.
 
 ---
 
@@ -43,7 +43,7 @@ Requirements trace to the origin document. Grouped by concern; R-IDs are continu
 
 **Visual fidelity — component coverage**
 
-- R9. The converter correctly renders all component types present in the Pickles validation deck (see origin Component Catalog).
+- R9. The converter correctly renders all component types present in the sample-deck validation deck (see origin Component Catalog).
 - R10. Linear gradients (single- and multi-stop, including IBM signature gradients) render with likeness indistinguishable from the browser reference under visual diff thresholds.
 - R11. Radial and multi-layer hero backgrounds (cosmic gradients, grid overlays) render with pixel-level likeness.
 - R12. Rounded cards (`border-radius` 8–16px) with solid fills and accent borders render correctly.
@@ -64,7 +64,7 @@ Requirements trace to the origin document. Grouped by concern; R-IDs are continu
 
 **Quality bar**
 
-- R24. Output quality exceeds what pptxgenjs alone can produce on the Pickles deck — specifically for gradients, rounded shapes, table styling, and text positioning.
+- R24. Output quality exceeds what pptxgenjs alone can produce on the sample deck — specifically for gradients, rounded shapes, table styling, and text positioning.
 - R25. The CLI ships with an automated visual-diff harness usable in CI to validate exports against browser reference PNGs.
 
 **Packaging**
@@ -88,7 +88,7 @@ Traceability for F-IDs cited in implementation units. Carried from origin.
 
 **KTD1. OpenXmlSdkTs as the compositor core, not pptxgenjs.** pptxgenjs cannot express shape gradients (see origin research). PowerPoint OOXML natively supports linear/radial gradient fills; OpenXmlSdkTs (Eric White, 2026) provides typed DrawingML XML manipulation in TypeScript. pptxgenjs remains a quality floor to beat, not an implementation dependency.
 
-**KTD2. Playwright Chromium for browser reference and capture.** Fixed `viewport: {1280, 720}`, `document.fonts.ready` for settle, CSS injection to disable animations and hide deck chrome. Port measurement patterns from the Pickles prototype (`export-pptx.mjs`) but replace `agent-browser` CLI subprocess calls with programmatic Playwright for CI determinism.
+**KTD2. Playwright Chromium for browser reference and capture.** Fixed `viewport: {1280, 720}`, `document.fonts.ready` for settle, CSS injection to disable animations and hide deck chrome. Port measurement patterns from the sample-deck prototype (`export-pptx.mjs`) but replace `agent-browser` CLI subprocess calls with programmatic Playwright for CI determinism.
 
 **KTD3. Template-seeded PPTX, not from-scratch OOXML.** Ship a minimal blank 16:9 `.pptx` template (presentation + slide master + layout + theme). Clone per run and append slide parts via OpenXmlSdkTs. Generating master/layout/theme programmatically is high-risk with little v1 benefit.
 
@@ -98,9 +98,9 @@ Traceability for F-IDs cited in implementation units. Carried from origin.
 
 **KTD6. Layer decomposition by stacking context and positioned elements.** Walk the DOM within each `.slide`, group visual primitives by stacking context boundaries. Pseudo-element decorations merge into their originating element's layer. Text nodes are excluded from visual layers and handled separately (R5, R6).
 
-**KTD7. CSS `content:` text handled via pre-export DOM injection.** Generated strings (e.g. hero pillar labels from `::before`) are not DOM nodes. Inject equivalent `<span>` elements with matching computed positions before text measurement so R5 holds. Known Pickles patterns get explicit injectors; unknown `content:` text falls back to decorative raster with a warning.
+**KTD7. CSS `content:` text handled via pre-export DOM injection.** Generated strings (e.g. hero pillar labels from `::before`) are not DOM nodes. Inject equivalent `<span>` elements with matching computed positions before text measurement so R5 holds. Known sample-deck patterns get explicit injectors; unknown `content:` text falls back to decorative raster with a warning.
 
-**KTD8. Vendored Pickles fixture with offline fonts.** Copy `pickles-ai-readiness/html/index.html` and assets into `fixtures/pickles/`. Bundle IBM Plex Sans/Mono as local `@font-face` overrides so export runs without network (origin assumption). CI never depends on external checkout.
+**KTD8. Vendored sample-deck fixture with offline fonts.** Copy `sample-deck-source/index.html` and assets into `fixtures/sample-deck/`. Bundle IBM Plex Sans/Mono as local `@font-face` overrides so export runs without network (origin assumption). CI never depends on external checkout.
 
 **KTD9. Z-order = `p:spTree` document order.** First child is backmost. Append visual layers sorted by CSS z-index ascending, then append all text boxes last. Monotonic `cNvPr@id` per slide.
 
@@ -158,7 +158,7 @@ High-res raster fallback captures use `deviceScaleFactor: 2` (2560×1440) mapped
 |---|---|---|
 | Foundation | U1–U3, U3.5 | CLI skeleton, browser runtime, OOXML compositor, PPTX→PNG renderer |
 | Text + core compositor | U4–U5 | Editable text, linear gradients, rounded rects, diff-gated raster |
-| Component coverage | U6 | All Pickles component types |
+| Component coverage | U6 | All sample-deck component types |
 | Quality gate | U7–U8 | Full-slide diff CI, docs, exit codes |
 
 ---
@@ -168,7 +168,7 @@ High-res raster fallback captures use `deviceScaleFactor: 2` (2560×1440) mapped
 **In scope (v1)**
 
 - Full origin brainstorm requirements R1–R27
-- Pickles deck as validation fixture (27 slides)
+- sample deck as validation fixture (27 slides)
 - `convert` and `diff` subcommands
 - Local file input only
 
@@ -202,7 +202,7 @@ High-res raster fallback captures use `deviceScaleFactor: 2` (2560×1440) mapped
 
 **Developers** need Node.js 18+, Playwright Chromium, and LibreOffice + Ghostscript for full validation. CI runs in a pinned Docker image with bundled fonts.
 
-**Downstream consumers** of the Pickles project can replace `export-pptx.mjs` with this CLI once parity is proven.
+**Downstream consumers** of the sample-deck project can replace `export-pptx.mjs` with this CLI once parity is proven.
 
 ---
 
@@ -219,7 +219,7 @@ High-res raster fallback captures use `deviceScaleFactor: 2` (2560×1440) mapped
 | Broken OPC package (duplicate r:id / missing override) | U3 relationship allocator tests; 3-slide + 2-image integration test |
 | Temp disk usage (27 slides × layers × 2× PNG) | `--keep` for debugging; auto-cleanup on success; document footprint |
 
-**Dependencies:** Playwright, OpenXmlSdkTs, sharp, pixelmatch, pngjs; LibreOffice + Ghostscript (CI/system); vendored Pickles fixture and IBM Plex font files.
+**Dependencies:** Playwright, OpenXmlSdkTs, sharp, pixelmatch, pngjs; LibreOffice + Ghostscript (CI/system); vendored sample-deck fixture and IBM Plex font files.
 
 ### Dependencies and Assumptions
 
@@ -230,7 +230,7 @@ Carried from origin for implementer onboarding:
 - PowerPoint OOXML supports native linear and radial gradient fills on shapes; the gap is mapping libraries, not the file format.
 - CSS features with no PPTX equivalent (masks, repeating gradients, pseudo-elements, multi-layer shadows) require raster fallback for those layers.
 - Deck HTML must not rely on network resources at export time.
-- Pickles validation deck is vendored in-repo at `fixtures/pickles/` for CI.
+- sample-deck validation deck is vendored in-repo at `fixtures/sample-deck/` for CI.
 
 ---
 
@@ -238,12 +238,12 @@ Carried from origin for implementer onboarding:
 
 Carried from origin for verification traceability.
 
-- AE1. **Title slide hero gradient** — Covers R10, R11, R20. Pickles slide 1: full-slide diff passes; title, client name, pillar labels editable.
-- AE2. **Radar chart slide** — Covers R15, R7. Pickles slide 7: chart visual matches; axis labels and pillar names/scores editable; no double text.
-- AE3. **Timeline slide** — Covers R10, R16, R20. Pickles slide 19: spine gradient correct; phase titles and bullets editable.
-- AE4. **Calculator slide at default state** — Covers R19, R5. Pickles slide 22: bar segments correct for defaults; numeric labels editable; no interactive controls.
-- AE5. **Maturity matrix table** — Covers R14, R7. Pickles slide 26: table structure and highlighting correct; all cell text editable.
-- AE6. **Text never in raster** — Covers R5, R6. Any Pickles slide: every text string editable without ungrouping images.
+- AE1. **Title slide hero gradient** — Covers R10, R11, R20. sample-deck slide 1: full-slide diff passes; title, client name, pillar labels editable.
+- AE2. **Radar chart slide** — Covers R15, R7. sample-deck slide 7: chart visual matches; axis labels and pillar names/scores editable; no double text.
+- AE3. **Timeline slide** — Covers R10, R16, R20. sample-deck slide 19: spine gradient correct; phase titles and bullets editable.
+- AE4. **Calculator slide at default state** — Covers R19, R5. sample-deck slide 22: bar segments correct for defaults; numeric labels editable; no interactive controls.
+- AE5. **Maturity matrix table** — Covers R14, R7. sample-deck slide 26: table structure and highlighting correct; all cell text editable.
+- AE6. **Text never in raster** — Covers R5, R6. Any sample-deck slide: every text string editable without ungrouping images.
 
 ---
 
@@ -251,7 +251,7 @@ Carried from origin for verification traceability.
 
 Carried from origin for end-to-end verification traceability.
 
-- All Pickles slides (canonical count resolved during U2 vendoring) pass full-slide automated visual diff at configured threshold.
+- All sample-deck slides (canonical count resolved during U2 vendoring) pass full-slide automated visual diff at configured threshold.
 - Every acceptance example (AE1–AE6) passes manual verification in PowerPoint.
 - Side-by-side comparison with pptxgenjs-only export shows visible quality improvement on gradients, rounded cards, and text positioning (R24; manual procedure in v1).
 - CI runs the visual-diff harness and produces a pass/fail artifact without manual intervention.
@@ -303,7 +303,7 @@ Carried from origin for end-to-end verification traceability.
 **Dependencies:** U1
 
 **Files:**
-- `fixtures/pickles/` (vendored HTML, assets, offline IBM Plex `@font-face` overrides)
+- `fixtures/sample-deck/` (vendored HTML, assets, offline IBM Plex `@font-face` overrides)
 - `src/browser/context.ts`
 - `src/browser/slide-nav.ts`
 - `src/browser/export-prep.ts`
@@ -312,11 +312,11 @@ Carried from origin for end-to-end verification traceability.
 - `test/browser/export-prep.test.ts`
 - `test/coords.test.ts`
 
-**Approach:** Vendor Pickles deck into `fixtures/pickles/` with offline fonts (resolve canonical slide count during vendoring; align Component Catalog index with `data-name` attributes). Load HTML via `pathToFileURL` resolved relative to input directory; fail fast on broken asset refs. `BrowserSession` class wrapping Playwright `chromium.launch` with CI stability args (`--disable-gpu`, `--force-color-profile=srgb`). Context: `viewport: {1280, 720}`, `deviceScaleFactor: 1`. `export-prep.ts` injects CSS: disable animations/transitions, hide `#progress`, `#counter`, `#help`, wait for calculator default state on F3 slides. `slide-nav.ts` opens `file://` URL with `#/${n}`, waits for `.slide.current`. `capture.ts` provides `screenshotStage()`, `screenshotClip(bounds, {scale})`, `hideElements(selectors)`. `coords.ts`: px ↔ EMU conversion module (single source of truth per Coordinate mapping table).
+**Approach:** Vendor sample deck into `fixtures/sample-deck/` with offline fonts (resolve canonical slide count during vendoring; align Component Catalog index with `data-name` attributes). Load HTML via `pathToFileURL` resolved relative to input directory; fail fast on broken asset refs. `BrowserSession` class wrapping Playwright `chromium.launch` with CI stability args (`--disable-gpu`, `--force-color-profile=srgb`). Context: `viewport: {1280, 720}`, `deviceScaleFactor: 1`. `export-prep.ts` injects CSS: disable animations/transitions, hide `#progress`, `#counter`, `#help`, wait for calculator default state on F3 slides. `slide-nav.ts` opens `file://` URL with `#/${n}`, waits for `.slide.current`. `capture.ts` provides `screenshotStage()`, `screenshotClip(bounds, {scale})`, `hideElements(selectors)`. `coords.ts`: px ↔ EMU conversion module (single source of truth per Coordinate mapping table).
 
 **Execution note:** Add characterization tests for coordinate math before any compositor code depends on it.
 
-**Patterns to follow:** Pickles prototype `SETUP` eval (scale for crisp capture) adapted to Playwright `deviceScaleFactor` instead of CSS `scale(2)` where possible.
+**Patterns to follow:** sample-deck prototype `SETUP` eval (scale for crisp capture) adapted to Playwright `deviceScaleFactor` instead of CSS `scale(2)` where possible.
 
 **Test scenarios:**
 - Happy path: load vendored fixture HTML, navigate to slide 1, `screenshotStage()` produces 1280×720 PNG.
@@ -325,7 +325,7 @@ Carried from origin for end-to-end verification traceability.
 - Edge case: `#progress` and `#counter` not visible in stage screenshot after chrome hide.
 - Integration: navigate all 27 slides sequentially without error.
 
-**Verification:** Can capture reference PNG for every slide in vendored Pickles fixture; PNG dimensions match expected size.
+**Verification:** Can capture reference PNG for every slide in vendored sample-deck fixture; PNG dimensions match expected size.
 
 ---
 
@@ -414,11 +414,11 @@ text: p:sp with cNvSpPr txBox="1", a:noFill, a:spAutoFit or a:noAutofit
 - `test/text/content-inject.test.ts`
 - `test/browser/text-exclusion.test.ts`
 
-**Approach:** Port and extend prototype `MEASURE` logic: leaf text nodes with `getBoundingClientRect` + `getComputedStyle`. Add: `<th>`/`<td>` table cells, SVG `<text>` elements, `<output>` (calculator), `column-count` list items. `content-inject.ts`: detect known Pickles `::before` patterns (hero pillars) and inject `<span class="html2pptx-injected">` with matching text before measurement (KTD7). `text-exclusion.ts`: given measured runs + injected spans, apply `visibility:hidden` before raster capture (KTD14); called by U5, not duplicated. `textbox.ts`: map measured runs to `p:sp` txBox XML (font, sz, color, bold, align, uppercase transform per R8). `table-text.ts`: defer full table structure to U6; this unit handles freestanding text boxes only.
+**Approach:** Port and extend prototype `MEASURE` logic: leaf text nodes with `getBoundingClientRect` + `getComputedStyle`. Add: `<th>`/`<td>` table cells, SVG `<text>` elements, `<output>` (calculator), `column-count` list items. `content-inject.ts`: detect known sample-deck `::before` patterns (hero pillars) and inject `<span class="html2pptx-injected">` with matching text before measurement (KTD7). `text-exclusion.ts`: given measured runs + injected spans, apply `visibility:hidden` before raster capture (KTD14); called by U5, not duplicated. `textbox.ts`: map measured runs to `p:sp` txBox XML (font, sz, color, bold, align, uppercase transform per R8). `table-text.ts`: defer full table structure to U6; this unit handles freestanding text boxes only.
 
 **Execution note:** Start with failing tests for leaf text extraction on a minimal HTML fixture, then port prototype logic.
 
-**Patterns to follow:** Pickles `export-pptx.mjs` `MEASURE` and text overlay loop; extend selector walk for tables/SVG.
+**Patterns to follow:** the sample deck's `export-pptx.mjs` `MEASURE` and text overlay loop; extend selector walk for tables/SVG.
 
 **Test scenarios:**
 - Happy path: single `<h1>` produces one text run with correct position, size, color.
@@ -483,9 +483,9 @@ Text: all measured runs appended after Ln
 
 ---
 
-### U6. Component mappers for Pickles catalog
+### U6. Component mappers for sample-deck catalog
 
-**Goal:** Implement mappers for all component types in the origin Component Catalog so the full 27-slide Pickles deck converts.
+**Goal:** Implement mappers for all component types in the origin Component Catalog so the full 27-slide sample deck converts.
 
 **Requirements:** R9, R14, R15, R16, R17, R18, R19, R20
 
@@ -500,11 +500,11 @@ Text: all measured runs appended after Ln
 - `src/compositor/component-registry.ts`
 - `test/compositor/table.test.ts`
 - `test/compositor/svg.test.ts`
-- `test/integration/pickles-slides.test.ts`
+- `test/integration/sample-slides.test.ts`
 
 **Approach:** `component-registry.ts` maps CSS class patterns to mapper strategies. `table.ts`: native `p:graphicFrame` with `a:tbl`, per-cell `a:tcPr` fills/borders, editable cell text via U4 table path. `svg.ts`: rasterize SVG subtree for chart geometry; extract SVG `<text>` as native overlays (avoid double text per AE2). `timeline.ts`: gradient spine as native or raster; nodes as roundRect; connector stems likely raster. `tags.ts`: roundRect pills with solid fill. `layout-grid.ts`: multi-column card grids via per-card native mappers. Calculator (R19): static capture at default input values; bar segments as native rects or raster chrome; numeric labels via U4.
 
-**Patterns to follow:** Origin Component Catalog slide inventory; Pickles HTML `data-name` attributes for stable slide identification in tests.
+**Patterns to follow:** Origin Component Catalog slide inventory; sample-deck HTML `data-name` attributes for stable slide identification in tests.
 
 **Test scenarios:**
 - Covers AE2. Radar slide: chart raster matches browser; axis/pillar text editable; no duplicate labels.
@@ -514,7 +514,7 @@ Text: all measured runs appended after Ln
 - Happy path: 4-up challenge tiles with SVG icons render icons via raster or native stroke.
 - Happy path: gap map rows preserve two-cell + arrow layout.
 - Happy path: process flow 4 steps with arrows.
-- Integration: convert full 27-slide Pickles fixture without throw; every slide produces output.
+- Integration: convert full 27-slide sample-deck fixture without throw; every slide produces output.
 
 **Verification:** Full deck converts end-to-end; spot-check AE1–AE6 slides in PowerPoint.
 
@@ -548,7 +548,7 @@ Text: all measured runs appended after Ln
 - Edge case: missing LibreOffice produces exit code 2 with install instructions.
 - Integration: CI workflow runs on push; produces pass/fail artifact.
 
-**Verification:** `html2pptx diff fixtures/pickles/index.html out.pptx` runs in CI Docker image; report lists all 27 slides.
+**Verification:** `html2pptx diff fixtures/sample-deck/index.html out.pptx` runs in CI Docker image; report lists all 27 slides.
 
 ---
 
@@ -591,7 +591,7 @@ Text: all measured runs appended after Ln
 | Will `node-pptx-png` match LibreOffice fidelity on gradients? | Deferred to implementation | Spike during U7; adopt only if 10-slide golden set passes |
 | Exact per-layer decomposition rules for 5-stack hero backgrounds | Deferred to implementation | Iterate in U5 using slide 1 as fixture; log layer decisions |
 | Font embedding in PPTX for metric match | Deferred to implementation | Start with theme font name reference; embed if diff shows drift |
-| Canonical Pickles slide count (origin cites 27; Component Catalog indexes slide 28) | Deferred to implementation | Resolve during U2 vendoring; align tests and diff harness to actual `.slide` count |
+| Canonical sample-deck slide count (origin cites 27; Component Catalog indexes slide 28) | Deferred to implementation | Resolve during U2 vendoring; align tests and diff harness to actual `.slide` count |
 
 ---
 
@@ -599,7 +599,7 @@ Text: all measured runs appended after Ln
 
 **Origin document:** `docs/brainstorms/2026-06-18-html-to-pptx-cli-requirements.md`
 
-**Prior art (external):** Pickles `export-pptx.mjs` — layered text-over-background prototype using agent-browser + pptxgenjs; ports text measurement, supersedes whole-slide raster model.
+**Prior art (external):** the sample deck's `export-pptx.mjs` — layered text-over-background prototype using agent-browser + pptxgenjs; ports text measurement, supersedes whole-slide raster model.
 
 **External research (load-bearing):**
 - OpenXmlSdkTs v1.0.11 — TypeScript OOXML SDK (Eric White, 2026); primary compositor library (KTD1).

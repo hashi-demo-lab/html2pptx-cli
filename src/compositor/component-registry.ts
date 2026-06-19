@@ -1,8 +1,11 @@
 import type { XElement } from 'openxmlsdkts';
+import type { EmuBounds } from '../pptx/shapes.js';
+import type { TextBoxOptions } from '../pptx/sp-tree.js';
 import { mapLayoutGrid } from './native-mappers/layout-grid.js';
 import { mapSvgComponent } from './native-mappers/svg.js';
 import { mapTableComponent } from './native-mappers/table.js';
 import { mapTagComponent } from './native-mappers/tags.js';
+import { mapTakeawayComponent } from './native-mappers/takeaway.js';
 import { mapTimelineComponent } from './native-mappers/timeline.js';
 
 /** How a matched component should be exported. */
@@ -35,6 +38,12 @@ export interface MapperContext {
 
 export interface MapperResult {
   shapes: XElement[];
+  /**
+   * Text boxes that must paint above all component shapes (e.g. a pill label
+   * over its background roundRect). Routed through the deferred-text band so
+   * they flush last, like U4 freestanding runs.
+   */
+  deferredTextBoxes?: Array<{ bounds: EmuBounds; options: TextBoxOptions }>;
   /** When true, capture the component subtree as raster (text exclusions still apply). */
   rasterizeSubtree?: boolean;
   /** CSS selectors whose text must stay native and be hidden before raster capture. */
@@ -62,7 +71,7 @@ const EMPTY_RESULT = (startId: number): MapperResult => ({
   nextShapeId: startId,
 });
 
-/** Pickles Component Catalog → mapper strategies (origin inventory). */
+/** Sample deck component catalog → mapper strategies (origin inventory). */
 export const COMPONENT_REGISTRY: RegistryEntry[] = [
   {
     id: 'data-table',
@@ -185,7 +194,7 @@ export const COMPONENT_REGISTRY: RegistryEntry[] = [
     id: 'takeaway',
     classPattern: 'takeaway',
     strategy: 'hybrid',
-    mapper: mapLayoutGrid,
+    mapper: mapTakeawayComponent,
   },
   {
     id: 'split-summary',

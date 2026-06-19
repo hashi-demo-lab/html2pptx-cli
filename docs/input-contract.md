@@ -20,7 +20,7 @@ Deck-shaped HTML for `html2pptx convert` must follow this structure.
 
 - All `link`, `script`, and `img` references must resolve relative to the HTML file directory.
 - No network resources at export time — bundle fonts and images locally.
-- The vendored Pickles fixture uses offline IBM Plex `@font-face` under `fixtures/pickles/fonts/`.
+- The vendored sample-deck fixture uses offline IBM Plex `@font-face` under `fixtures/sample-deck/fonts/`.
 
 ## Presentation chrome
 

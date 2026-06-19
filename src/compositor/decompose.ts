@@ -256,9 +256,18 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
       if (isLeafTextElement(el)) return;
 
       const baseStyles = readStyles(el);
+      let baseRastered = false;
       if (baseStyles && (hasVisualFill(baseStyles) || hasVisualShadow(baseStyles))) {
         emitLayer(el, baseStyles);
+        baseRastered = classifyType(baseStyles) === 'complex';
       }
+
+      // The slide root's decorative pseudo-elements (e.g. a hero `::after` ring
+      // overlay) are already painted inside the root's full-slide raster, so
+      // emitting them as separate layers double-paints them — and they are
+      // semi-transparent, so the overlap over-brightens. Keep the root background
+      // a single flat image.
+      if (el === root && baseRastered) return;
 
       for (const pseudo of ['::before', '::after'] as const) {
         const pseudoStyles = readStyles(el, pseudo);

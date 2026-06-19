@@ -47,24 +47,54 @@ const slides = report.slides ?? [];
 const N = slides.length;
 
 // ---------- D1: visual fidelity ----------
-// Tightened bar (2026-06-19): cutoffs halved vs the original rubric so a 2-4%
-// diff no longer scores 2/5. Pass line is now 0.5%.
+// Widened ladder (2026-06-19): 11 bands (0-10 pts) instead of 6, so the 0-4%
+// range where the whole deck lives has fine resolution — a slide improving
+// 3.9%->2.1% now climbs several bands instead of scoring an identical 1/5. Steps
+// are 0.25% up to 1% and 0.5% from 1-4%, keeping "Broken" at >4% so that label's
+// meaning (and the regression guard's sensitivity to it) is unchanged. The
+// per-slide band is also the regression-guard unit, so finer bands = a tighter
+// guard that catches sub-band regressions the old wide bands hid.
+const D1_BAND_MAX = 10;
 function d1Band(ratio) {
-  if (ratio <= 0.0025) return { pts: 5, label: 'Excellent' };
-  if (ratio <= 0.005) return { pts: 4, label: 'Pass' };
-  if (ratio <= 0.01) return { pts: 3, label: 'Near' };
-  if (ratio <= 0.02) return { pts: 2, label: 'Drift' };
-  if (ratio <= 0.04) return { pts: 1, label: 'Poor' };
+  if (ratio <= 0.0025) return { pts: 10, label: 'Excellent' };
+  if (ratio <= 0.005) return { pts: 9, label: 'Pass' };
+  if (ratio <= 0.0075) return { pts: 8, label: 'Strong' };
+  if (ratio <= 0.01) return { pts: 7, label: 'Near' };
+  if (ratio <= 0.015) return { pts: 6, label: 'Close' };
+  if (ratio <= 0.02) return { pts: 5, label: 'Drift' };
+  if (ratio <= 0.025) return { pts: 4, label: 'Fair' };
+  if (ratio <= 0.03) return { pts: 3, label: 'Rough' };
+  if (ratio <= 0.035) return { pts: 2, label: 'Poor' };
+  if (ratio <= 0.04) return { pts: 1, label: 'Weak' };
   return { pts: 0, label: 'Broken' };
 }
 const PASS_RATIO = 0.005; // pass_rate@0.5%
+// Continuous per-slide fidelity points (0-10), piecewise-linear through the band
+// cutoffs, so the D1 SCORE moves with ANY diff change — not only when a slide
+// crosses a band boundary — giving the loop fine-grained signal. The discrete
+// band (d1Band, above) still drives the per-slide label + the regression guard
+// ("no band dropped"); this continuous value drives the D1 number.
+const D1_KNOTS = [
+  [0, 10], [0.0025, 10], [0.005, 9], [0.0075, 8], [0.01, 7], [0.015, 6],
+  [0.02, 5], [0.025, 4], [0.03, 3], [0.035, 2], [0.04, 1], [0.07, 0],
+];
+function d1Points(ratio) {
+  if (ratio <= 0) return 10;
+  for (let i = 1; i < D1_KNOTS.length; i += 1) {
+    const [r0, p0] = D1_KNOTS[i - 1];
+    const [r1, p1] = D1_KNOTS[i];
+    if (ratio <= r1) return p0 + ((p1 - p0) * (ratio - r0)) / (r1 - r0);
+  }
+  return 0;
+}
 const perSlide = slides.map((s) => {
   const ratio = s.diffPixelRatio ?? (s.diffPixels / s.totalPixels);
   const band = d1Band(ratio);
-  return { index: s.index, name: s.name, ratio, bandPts: band.pts, bandLabel: band.label };
+  return { index: s.index, name: s.name, ratio, bandPts: band.pts, bandLabel: band.label, pts: round4(d1Points(ratio)) };
 });
+const d1PtsSum = perSlide.reduce((a, s) => a + s.pts, 0);
 const d1BandSum = perSlide.reduce((a, s) => a + s.bandPts, 0);
-const D1 = N ? (d1BandSum / (5 * N)) * 35 : 0;
+const D1 = N ? (d1PtsSum / (D1_BAND_MAX * N)) * 35 : 0;
 // Continuous fine-grained gradient: total diff ratio across slides. Rewards
 // sub-band fidelity gains the coarse D1 bands miss (the accept tiebreaker).
 const sumRatio = perSlide.reduce((a, s) => a + s.ratio, 0);
@@ -86,6 +116,25 @@ if (layerLogPath && exists(layerLogPath)) {
   }
   const denom = d4Native + d4Raster;
   D4 = denom ? (d4Native / denom) * 10 : 0;
+}
+
+// ---------- text-fidelity (Check A centering, Check B text-over-diagram) ----------
+// Deterministic, area-independent checks emitted by the convert pipeline under
+// --keep. Informational for now (reported, not a hard gate), but the counts +
+// offending slides go into the JSON so the loop can regression-check them.
+let textFidelity = null;
+const fidelityPath = convertDir ? path.join(convertDir, 'text-fidelity.json') : null;
+if (fidelityPath && exists(fidelityPath)) {
+  const tf = readJson(fidelityPath);
+  const centering = tf.centeringMismatches ?? [];
+  const overlaps = tf.diagramOverlaps ?? [];
+  const uniq = (xs) => [...new Set(xs)].sort((a, b) => a - b);
+  textFidelity = {
+    centeringMismatches: centering.length,
+    centeringSlides: uniq(centering.map((c) => c.slide)),
+    diagramOverlaps: overlaps.length,
+    diagramSlides: uniq(overlaps.map((o) => o.slide)),
+  };
 }
 
 // ---------- D6: performance & footprint ----------
@@ -211,6 +260,7 @@ const out = {
   d6: { pptxBytes, sizePts, convertSeconds: convertSeconds ?? null, clockPts },
   perSlide,
   textInventory,
+  textFidelity,
   regressions,
 };
 
@@ -240,6 +290,14 @@ if (ratioDelta) {
 L.push(`  Worst 5: ${worst5.map((s) => `${s.index} (${pct(s.ratio)})`).join(' · ')}`);
 if (D4 != null) L.push(`  D4 native-first: ${d4Native}/${d4Native + d4Raster} layers native (${pct(d4Native / (d4Native + d4Raster))})`);
 if (pptxBytes != null) L.push(`  D6 footprint: ${(pptxBytes / 1e6).toFixed(2)} MB${convertSeconds != null ? `, ${convertSeconds}s convert` : ''}`);
+if (textFidelity) {
+  L.push(textFidelity.centeringMismatches
+    ? `  Text-centering: ${textFidelity.centeringMismatches} mis-aligned (slides ${textFidelity.centeringSlides.join(', ')})`
+    : '  ✓ Text-centering: clean');
+  L.push(textFidelity.diagramOverlaps
+    ? `  Text-over-diagram: ${textFidelity.diagramOverlaps} overlap(s) (slides ${textFidelity.diagramSlides.join(', ')})`
+    : '  ✓ Text-over-diagram: clean');
+}
 if (g2Flags.length) L.push(`  G2 CHECK — slides with 0 native runs: ${g2Flags.join(', ')}`);
 if (g3Flags.length) L.push(`  G3 CHECK — duplicate runs on slides: ${g3Flags.map((f) => f.slide).join(', ')}`);
 if (G1 === 'FAIL' || G1 === 'UNKNOWN') L.push(`  G1 ${G1}: ${g1Msg}`);
