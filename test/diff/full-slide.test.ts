@@ -16,6 +16,9 @@ import { countSlidesFromHtml, SAMPLE_SLIDE_COUNT } from '../../src/browser/slide
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureHtml = path.resolve(here, '../../fixtures/sample-deck/index.html');
+// The sample deck is a local-only (gitignored) fixture, so it is absent in CI and
+// fresh clones — skip the tests that read it there rather than hard-failing.
+const hasDeck = fs.existsSync(fixtureHtml);
 
 function solidPng(width: number, height: number, r: number, g: number, b: number): Buffer {
   const png = new PNG({ width, height });
@@ -29,7 +32,7 @@ function solidPng(width: number, height: number, r: number, g: number, b: number
 }
 
 describe('full-slide diff helpers', () => {
-  it('parses slide names from sample deck fixture', () => {
+  it.skipIf(!hasDeck)('parses slide names from sample deck fixture', () => {
     const html = fs.readFileSync(fixtureHtml, 'utf8');
     const names = parseSlideNamesFromHtml(html);
 
