@@ -19,11 +19,27 @@ export interface GradientStop {
   /** OOXML position 0–100000 */
   pos: number;
   color: RgbColor;
+  /** Optional alpha 0–1 (1 = opaque). Emitted as an a:alpha child when < 1. */
+  alpha?: number;
 }
 
 export function rgbToHex({ r, g, b }: RgbColor): string {
   const h = (n: number) => n.toString(16).padStart(2, '0').toUpperCase();
   return `${h(r)}${h(g)}${h(b)}`;
+}
+
+/**
+ * Build an a:srgbClr element, attaching an a:alpha child when `alpha` is below
+ * 1. DrawingML alpha is a thousandths-of-a-percent value (0–100000), so a CSS
+ * 0–1 alpha maps as `round(alpha * 100000)`.
+ */
+function srgbClr(color: RgbColor, alpha?: number): XElement {
+  const el = new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(color)));
+  if (alpha !== undefined && alpha < 1) {
+    const val = Math.max(0, Math.min(100_000, Math.round(alpha * 100_000)));
+    el.add(new XElement(A.alpha, new XAttribute(NoNamespace.val, String(val))));
+  }
+  return el;
 }
 
 export function xfrm(bounds: EmuBounds): XElement {
@@ -56,7 +72,7 @@ export function buildSolidRoundRect(
   shapeId: number,
   bounds: EmuBounds,
   fill: RgbColor,
-  options?: { name?: string; cornerAdj?: number },
+  options?: { name?: string; cornerAdj?: number; fillAlpha?: number },
 ): XElement {
   return new XElement(
     P.sp,
@@ -74,7 +90,7 @@ export function buildSolidRoundRect(
       P.spPr,
       xfrm(bounds),
       roundRectGeom(options?.cornerAdj),
-      new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(fill)))),
+      new XElement(A.solidFill, srgbClr(fill, options?.fillAlpha)),
     ),
   );
 }
@@ -93,7 +109,7 @@ export function buildLinearGradientRoundRect(
       new XElement(
         A.gs,
         new XAttribute(NoNamespace.pos, String(stop.pos)),
-        new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(stop.color))),
+        srgbClr(stop.color, stop.alpha),
       ),
     );
   }

@@ -21,12 +21,20 @@ export function maxBorderRadiusPx(styles: {
   );
 }
 
-/** CSS border-radius → roundRect adj guide (0–50000). */
+/**
+ * CSS border-radius → roundRect `adj` guide (0–50000).
+ *
+ * In the DrawingML `roundRect` preset geometry the corner arc radius is
+ * `ss * adj / 100000` where `ss = min(w, h)`. So an `r` px CSS radius maps to
+ * `adj = r / min(w,h) * 100000`, capped at 50000 (a full pill, where the radius
+ * is half the short side). Using 100000 here — not 50000 — keeps the rendered
+ * corner radius equal to the browser's instead of half of it.
+ */
 export function borderRadiusToCornerAdj(radiusPx: number, widthPx: number, heightPx: number): number {
   const minDim = Math.min(widthPx, heightPx);
   if (minDim <= 0 || radiusPx <= 0) return 0;
   const clamped = Math.min(radiusPx, minDim / 2);
-  return Math.round((50000 * clamped) / minDim);
+  return Math.round((100000 * clamped) / minDim);
 }
 
 const GRADIENT_KEYWORD_ANGLES: Record<string, number> = {
@@ -48,6 +56,8 @@ export interface ParsedGradientStop {
   /** OOXML position 0–100000 */
   pos: number;
   color: { r: number; g: number; b: number };
+  /** CSS stop alpha 0–1 (1 = opaque). */
+  alpha: number;
 }
 
 export interface ParsedLinearGradient {
@@ -130,14 +140,20 @@ function splitGradientParts(inner: string): string[] {
 }
 
 function parseGradientStop(raw: string, index: number, total: number): ParsedGradientStop | null {
-  const pctMatch = raw.match(/^(.*?)\s+([\d.]+)%\s*$/);
-  const colorStr = pctMatch ? pctMatch[1].trim() : raw.trim();
-  const pct = pctMatch ? parseFloat(pctMatch[2]) : (index / Math.max(1, total - 1)) * 100;
+  // A stop may carry one or two positions (CSS "color a% b%" double-position
+  // syntax). Strip a trailing run of "<number>%" tokens, keeping the first as
+  // the emitted position so the colour token is isolated for parseCssColor.
+  const posMatch = raw.match(/^(.*?)((?:\s+-?[\d.]+%){1,2})\s*$/);
+  const colorStr = posMatch ? posMatch[1].trim() : raw.trim();
+  const firstPct = posMatch
+    ? parseFloat(posMatch[2].trim().split(/\s+/)[0])
+    : (index / Math.max(1, total - 1)) * 100;
 
-  const { r, g, b } = parseCssColor(colorStr);
+  const { r, g, b, alpha } = parseCssColor(colorStr);
   return {
-    pos: Math.round(Math.max(0, Math.min(100, pct)) * 1000),
+    pos: Math.round(Math.max(0, Math.min(100, firstPct)) * 1000),
     color: { r, g, b },
+    alpha,
   };
 }
 
