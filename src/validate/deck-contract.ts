@@ -39,6 +39,12 @@ const DECK_ALLOWED_TAGS = [
   'section',
   'script',
   'button',
+  // Form controls the Pickles "Business Value" calculator depends on. The
+  // calculator script bails on `if (!getElementById('in-queue')) return;`, so
+  // stripping the range <input>s (and their <output> readouts) leaves every
+  // .cbar bar at width 0 and every .cres result stuck at its " - " placeholder.
+  'input',
+  'output',
   'svg',
   'path',
   'g',

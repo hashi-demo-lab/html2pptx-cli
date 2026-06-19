@@ -3,6 +3,7 @@ import {
   appendTextRuns,
   formatTextRunContent,
   isExportableRun,
+  isMultilineRun,
   parseCssColor,
   textRunToOptions,
 } from '../../src/text/textbox.js';
@@ -77,6 +78,43 @@ describe('textRunToOptions', () => {
 
   it('parses hsl colors', () => {
     expect(parseCssColor('hsl(210, 100%, 50%)')).toMatchObject({ r: 0, g: 128, b: 255, alpha: 1 });
+  });
+
+  it('wraps multi-line paragraph runs so they reflow inside their column', () => {
+    // A 3-line bullet (h ≈ 4.5× font size) must wrap, else PowerPoint's default
+    // wrap="none" renders it on one line that bleeds across the column.
+    const bullet = textRunToOptions({
+      t: 'A new module queues behind the platform team...',
+      x: 82, y: 210, w: 532, h: 63, size: 14, weight: '400',
+      color: 'rgb(82,82,82)', align: 'left', transform: 'none', tag: 'li',
+    });
+    expect(bullet.wrap).toBe(true);
+  });
+
+  it('leaves single-line runs unwrapped (wrap="none" preserved)', () => {
+    const heading = textRunToOptions({
+      t: 'Manual authoring',
+      x: 141, y: 173, w: 132, h: 19, size: 16, weight: '600',
+      color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'h3',
+    });
+    expect(heading.wrap).toBe(false);
+  });
+});
+
+describe('isMultilineRun', () => {
+  const baseRun: TextRun = {
+    t: 'x', x: 0, y: 0, w: 100, h: 20, size: 14, weight: '400',
+    color: 'rgb(0,0,0)', align: 'left', transform: 'none', tag: 'li',
+  };
+
+  it('flags runs whose box is at least 2× the font size', () => {
+    expect(isMultilineRun({ ...baseRun, size: 14, h: 28 })).toBe(true);
+    expect(isMultilineRun({ ...baseRun, size: 14, h: 63 })).toBe(true);
+  });
+
+  it('does not flag single-line runs shorter than 2× the font size', () => {
+    expect(isMultilineRun({ ...baseRun, size: 16, h: 19 })).toBe(false);
+    expect(isMultilineRun({ ...baseRun, size: 10, h: 18 })).toBe(false);
   });
 });
 

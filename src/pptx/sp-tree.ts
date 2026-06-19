@@ -18,6 +18,13 @@ export interface TextBoxOptions {
   letterSpacingPx?: number;
   typeface?: string;
   name?: string;
+  /**
+   * Wrap text to the box width (a:bodyPr@wrap="square") instead of letting it
+   * overflow on a single line (the default "none"). Set for measured runs whose
+   * box spans multiple text lines — e.g. before/after bullets — so PowerPoint
+   * reflows them inside the column instead of bleeding off the slide edge.
+   */
+  wrap?: boolean;
 }
 
 /**
@@ -181,7 +188,7 @@ function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOption
       P.txBody,
       new XElement(
         A.bodyPr,
-        new XAttribute('wrap', 'none'),
+        new XAttribute('wrap', options.wrap ? 'square' : 'none'),
         new XAttribute('rtlCol', '0'),
         new XAttribute('anchor', 't'),
         new XAttribute('lIns', '0'),

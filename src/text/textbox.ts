@@ -96,6 +96,20 @@ export function isExportableRun(run: TextRun): boolean {
   return parseCssColor(run.color).alpha >= MIN_TEXT_ALPHA;
 }
 
+/**
+ * A measured box this much taller than its font size spans multiple text lines,
+ * so the run was wrapped in the browser and must wrap in PowerPoint too. The
+ * default wrap="none" renders such runs on one overflowing line (e.g. the
+ * Module Authoring before/after bullets bleeding across the column and off the
+ * slide). A single line of body text — even in a padded label — stays well
+ * under 2× its font size, so single-line runs keep wrap="none" untouched.
+ */
+const MULTILINE_HEIGHT_RATIO = 2;
+
+export function isMultilineRun(run: TextRun): boolean {
+  return run.size > 0 && run.h >= run.size * MULTILINE_HEIGHT_RATIO;
+}
+
 export function textRunToOptions(run: TextRun): TextBoxOptions {
   const { r, g, b } = parseCssColor(run.color);
   return {
@@ -107,6 +121,7 @@ export function textRunToOptions(run: TextRun): TextBoxOptions {
     letterSpacingPx: parseLetterSpacingPx(run.letterSpacing),
     typeface: firstFontFamily(run.fontFamily),
     name: run.tag ? `Text ${run.tag}` : undefined,
+    wrap: isMultilineRun(run),
   };
 }
 
