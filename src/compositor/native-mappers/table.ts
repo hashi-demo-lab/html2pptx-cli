@@ -2,11 +2,11 @@ import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
 import { pxToFontSz } from '../../coords.js';
 import { XML_ATTR_NAME } from '../../pptx/xml-attrs.js';
 import { boundsFromPx } from '../../pptx/sp-tree.js';
-import { graphicFrameXfrm } from '../../pptx/shapes.js';
+import { graphicFrameXfrm, rgbToHex } from '../../pptx/shapes.js';
 import type { EmuBounds } from '../../pptx/shapes.js';
 import type { TextRun } from '../../text/measure.js';
 import { isTableCellRun } from '../../text/table-text.js';
-import { parseCssColor } from '../../text/textbox.js';
+import { formatTextRunContent, parseCssColor, parseLetterSpacingPx } from '../../text/textbox.js';
 import type { MapperContext, MapperResult } from '../component-registry.js';
 
 const TABLE_URI = 'http://schemas.openxmlformats.org/drawingml/2006/table';
@@ -71,7 +71,13 @@ function borderLine(name: typeof A.lnL, color: string, width = '12700'): XElemen
   );
 }
 
-function buildCell(tc: TableCellData): XElement {
+/**
+ * Build an `a:tc`. When `emptyText` is set the cell carries fills/borders only and
+ * the text is emitted as an overlaid native text box instead (see buildCellTextBox);
+ * this avoids LibreOffice re-laying-out a:tbl cell text and the cumulative vertical
+ * drift that produces (rows grow past their requested a:tr@h, pushing text down).
+ */
+function buildCell(tc: TableCellData, emptyText = false): XElement {
   const tcPrChildren: XElement[] = [];
   if (tc.highlighted) {
     tcPrChildren.push(
@@ -94,21 +100,24 @@ function buildCell(tc: TableCellData): XElement {
   if (pPrAttrs.length > 0) {
     paragraphChildren.push(new XElement(A.pPr, ...pPrAttrs));
   }
-  paragraphChildren.push(
-    new XElement(
-      A.r,
-      new XElement(
-        A.rPr,
-        new XAttribute('lang', 'en-US'),
-        new XAttribute('sz', sz),
-        new XAttribute('dirty', '0'),
-        ...(parseInt(tc.weight ?? '400', 10) >= 600 ? [new XAttribute('b', '1')] : []),
-        new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, textColor))),
-      ),
-      new XElement(A.t, formatCellText(tc)),
-    ),
-    new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),
-  );
+  const rPrAttrs = (): XAttribute[] => [
+    new XAttribute('lang', 'en-US'),
+    new XAttribute('sz', sz),
+    new XAttribute('dirty', '0'),
+    ...(parseInt(tc.weight ?? '400', 10) >= 600 ? [new XAttribute('b', '1')] : []),
+  ];
+  const fill = (): XElement =>
+    new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, textColor)));
+  if (emptyText) {
+    // Keep the run's formatting on endParaRPr so the cell still reports its style,
+    // but carry no glyphs — the visible text is the overlaid native text box.
+    paragraphChildren.push(new XElement(A.endParaRPr, ...rPrAttrs(), fill()));
+  } else {
+    paragraphChildren.push(
+      new XElement(A.r, new XElement(A.rPr, ...rPrAttrs(), fill()), new XElement(A.t, formatCellText(tc))),
+      new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),
+    );
+  }
 
   return new XElement(
     A.tc,
@@ -120,12 +129,93 @@ function buildCell(tc: TableCellData): XElement {
   );
 }
 
-/** Build native p:graphicFrame / a:tbl stub for a structured table. */
+/**
+ * Build a native `p:sp` text box for one measured table-cell run, positioned at the
+ * run's exact measured bounds. Mirrors the browser layout (CSS `vertical-align: top`,
+ * cell padding already baked into the run rect) so cell text tracks the browser
+ * rather than LibreOffice's a:tbl layout. `wrap=square` reproduces multi-line cell
+ * wrapping (e.g. the maturity matrix); insets are zeroed because the run rect is the
+ * content box. Text stays a native, selectable run (G2).
+ */
+function buildCellTextBox(shapeId: number, run: TextRun): XElement {
+  const bounds = boundsFromPx(run.x, run.y, run.w, run.h);
+  const { r, g, b } = parseCssColor(run.color);
+  const sz = String(pxToFontSz(run.size));
+  const align = paragraphAlign(run.align);
+  const spc = parseLetterSpacingPx(run.letterSpacing);
+  const typeface = run.fontFamily?.split(',')[0]?.trim().replace(/^["']|["']$/g, '');
+
+  const rPrAttrs = [
+    new XAttribute('lang', 'en-US'),
+    new XAttribute('sz', sz),
+    new XAttribute('dirty', '0'),
+    ...(parseInt(run.weight ?? '400', 10) >= 600 ? [new XAttribute('b', '1')] : []),
+    ...(spc ? [new XAttribute('spc', String(Math.round(spc * 75)))] : []),
+  ];
+  const rPrChildren = [
+    new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex({ r, g, b })))),
+    ...(typeface ? [new XElement(A.latin, new XAttribute(NoNamespace.typeface, typeface))] : []),
+  ];
+  const paragraphChildren: XElement[] = [];
+  if (align) paragraphChildren.push(new XElement(A.pPr, new XAttribute('algn', align)));
+  paragraphChildren.push(
+    new XElement(A.r, new XElement(A.rPr, ...rPrAttrs, ...rPrChildren), new XElement(A.t, formatTextRunContent(run))),
+    new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),
+  );
+
+  return new XElement(
+    P.sp,
+    new XElement(
+      P.nvSpPr,
+      new XElement(
+        P.cNvPr,
+        new XAttribute(NoNamespace.id, String(shapeId)),
+        new XAttribute(XML_ATTR_NAME, `Cell ${shapeId}`),
+      ),
+      new XElement(P.cNvSpPr, new XAttribute(NoNamespace.txBox, '1')),
+      new XElement(P.nvPr),
+    ),
+    new XElement(
+      P.spPr,
+      new XElement(
+        A.xfrm,
+        new XElement(A.off, new XAttribute('x', String(bounds.x)), new XAttribute('y', String(bounds.y))),
+        new XElement(A.ext, new XAttribute('cx', String(bounds.cx)), new XAttribute('cy', String(bounds.cy))),
+      ),
+      new XElement(A.prstGeom, new XAttribute(NoNamespace.prst, 'rect'), new XElement(A.avLst)),
+      new XElement(A.noFill),
+    ),
+    new XElement(
+      P.txBody,
+      new XElement(
+        A.bodyPr,
+        new XAttribute('wrap', 'square'),
+        new XAttribute('rtlCol', '0'),
+        new XAttribute('anchor', 't'),
+        new XAttribute('lIns', '0'),
+        new XAttribute('tIns', '0'),
+        new XAttribute('rIns', '0'),
+        new XAttribute('bIns', '0'),
+      ),
+      new XElement(A.lstStyle),
+      new XElement(A.p, ...paragraphChildren),
+    ),
+  );
+}
+
+/**
+ * Build native p:graphicFrame / a:tbl for a structured table.
+ *
+ * With `emptyCellText`, cells keep their fills/borders/grid but carry no glyphs —
+ * the visible text is emitted separately as overlaid native text boxes positioned
+ * at the browser's measured cell coordinates (see buildTableTextBoxes), which avoids
+ * LibreOffice's a:tbl row re-layout and the cumulative vertical drift it causes.
+ */
 export function buildTableGraphicFrame(
   shapeId: number,
   bounds: EmuBounds,
   structure: TableStructure,
-  options?: { name?: string },
+  options?: { name?: string; emptyCellText?: boolean },
 ): XElement {
   const tblGrid = new XElement(A.tblGrid);
   const colWidths = structure.colWidths?.length === structure.cols ? structure.colWidths : undefined;
@@ -161,7 +251,7 @@ export function buildTableGraphicFrame(
     const tr = new XElement(A.tr, new XAttribute('h', String(rowHeight)));
     for (let colIdx = 0; colIdx < structure.cols; colIdx += 1) {
       const cell = rowCells?.get(colIdx) ?? { row: rowIdx, col: colIdx, text: '' };
-      tr.add(buildCell(cell));
+      tr.add(buildCell(cell, options?.emptyCellText));
     }
     tbl.add(tr);
   }
@@ -238,12 +328,34 @@ function structureFromMeta(meta: Record<string, unknown> | undefined): TableStru
   return { rows, cols, cells, colWidths, rowHeights };
 }
 
+/**
+ * Build overlaid native text boxes for each measured table-cell run, starting at
+ * `startShapeId`. Returns the shapes plus the next free shape id. Each box sits at
+ * the run's measured browser coordinates so cell text tracks the browser instead of
+ * LibreOffice's a:tbl layout.
+ */
+export function buildTableTextBoxes(
+  startShapeId: number,
+  runs: TextRun[],
+): { shapes: XElement[]; nextShapeId: number } {
+  const shapes: XElement[] = [];
+  let shapeId = startShapeId;
+  for (const run of runs) {
+    if (!isTableCellRun(run)) continue;
+    if (!run.t) continue;
+    shapes.push(buildCellTextBox(shapeId, run));
+    shapeId += 1;
+  }
+  return { shapes, nextShapeId: shapeId };
+}
+
 /** Map `.data-table` / `.matrix` — native graphicFrame stub with raster fallback on complex styling. */
 export function mapTableComponent(ctx: MapperContext): MapperResult {
   const { spec, shapeIdStart } = ctx;
+  const measuredRuns = Array.isArray(spec.meta?.runs) ? (spec.meta.runs as TextRun[]) : [];
   const structure =
     structureFromMeta(spec.meta) ??
-    (Array.isArray(spec.meta?.runs) ? structureFromTableRuns(spec.meta.runs as TextRun[]) : undefined);
+    (measuredRuns.length > 0 ? structureFromTableRuns(measuredRuns) : undefined);
 
   if (!structure || structure.cells.length === 0) {
     return {
@@ -256,15 +368,32 @@ export function mapTableComponent(ctx: MapperContext): MapperResult {
   }
 
   const bounds = boundsFromPx(spec.bounds.x, spec.bounds.y, spec.bounds.w, spec.bounds.h);
+
+  // When measured cell runs are available, emit the a:tbl with empty cells (fills,
+  // borders and grid only) and place each cell's text as an overlaid native text box
+  // at its measured browser position. LibreOffice lays out a:tbl rows itself and grows
+  // them past the requested a:tr@h to fit text, which drifts cell text downward
+  // cumulatively row-by-row. Positioning text independently removes that drift while
+  // keeping every string a native, selectable run (G2).
+  const overlayText = measuredRuns.some(isTableCellRun);
   const shape = buildTableGraphicFrame(shapeIdStart, bounds, structure, {
     name: spec.dataName ? `Table ${spec.dataName}` : 'Data table',
+    emptyCellText: overlayText,
   });
 
+  const shapes: XElement[] = [shape];
+  let nextShapeId = shapeIdStart + 1;
+  if (overlayText) {
+    const textBoxes = buildTableTextBoxes(nextShapeId, measuredRuns);
+    shapes.push(...textBoxes.shapes);
+    nextShapeId = textBoxes.nextShapeId;
+  }
+
   return {
-    shapes: [shape],
+    shapes,
     rasterizeSubtree: false,
     preserveNativeOnRasterFallback: true,
     textExclusions: [`${spec.rootSelector} th`, `${spec.rootSelector} td`, `${spec.rootSelector} .tag`],
-    nextShapeId: shapeIdStart + 1,
+    nextShapeId,
   };
 }

@@ -9,7 +9,7 @@ import { RelationshipAllocator } from '../../src/pptx/relationships.js';
 import { addSlide, getFirstSlide } from '../../src/pptx/slide.js';
 import { SpTreeBuilder, boundsFromPx } from '../../src/pptx/sp-tree.js';
 import { buildSolidRoundRect } from '../../src/pptx/shapes.js';
-import { buildTableGraphicFrame } from '../../src/compositor/native-mappers/table.js';
+import { buildTableGraphicFrame, buildTableTextBoxes } from '../../src/compositor/native-mappers/table.js';
 import { openTemplate, writePackage } from '../../src/pptx/template.js';
 import { validatePptxOutput } from '../../src/pptx/validate-output.js';
 
@@ -124,6 +124,29 @@ describe('validatePptxOutput', () => {
         { name: 'Gap table' },
       ),
     );
+    // Empty-cell a:tbl (fills/borders only) + overlaid editable cell text boxes —
+    // the layout produced for tables with measured cell runs.
+    builder.appendShape(
+      buildTableGraphicFrame(
+        builder.getIdAllocator().allocate(),
+        boundsFromPx(64, 400, 600, 80),
+        {
+          rows: 1,
+          cols: 2,
+          cells: [
+            { row: 0, col: 0, text: 'Gap', isHeader: true },
+            { row: 0, col: 1, text: 'No tests' },
+          ],
+        },
+        { name: 'Overlay table', emptyCellText: true },
+      ),
+    );
+    for (const sp of buildTableTextBoxes(builder.getIdAllocator().allocate(), [
+      { t: 'Gap', x: 64, y: 400, w: 100, h: 20, size: 12, weight: '600', color: 'rgb(244,244,244)', align: 'left', transform: 'none', tag: 'th' },
+      { t: 'No tests', x: 200, y: 400, w: 120, h: 20, size: 11, weight: '400', color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'td' },
+    ]).shapes) {
+      builder.appendShape(sp);
+    }
     await builder.finalize();
 
     const outPath = path.join(tmpDir, 'table.pptx');
