@@ -20,6 +20,7 @@ import type { Layer, LayerTypeHint } from './layer.js';
 import { tryLinearGradientMapper } from './native-mappers/linear-gradient.js';
 import { tryRoundedRectMapper } from './native-mappers/rounded-rect.js';
 import { applyOuterShadow } from './native-mappers/shadow.js';
+import { buildSliderShapes, collectSliders, type SliderGeom } from './native-mappers/slider.js';
 import { captureLayerRaster, captureLayerRasterAdaptive, hideComponentTextForRaster } from './raster.js';
 import { boundsFromPx, type SpTreeBuilder } from '../pptx/sp-tree.js';
 import { diffNativeFragment, type PerLayerDiffOptions } from '../diff/per-layer.js';
@@ -166,6 +167,20 @@ function emitLegendSwatches(builder: SpTreeBuilder, swatches: SwatchBox[]): void
   }
 }
 
+/**
+ * Emit native rail + thumb shapes for `input[type=range]` controls. The `.calc`
+ * mapper paints the calculator chrome natively but never the slider sub-controls,
+ * so the rails and thumbs were dropped. These reconstruct them from the measured
+ * DOM geometry and paint above the component band (below the text band).
+ */
+function emitSliders(builder: SpTreeBuilder, sliders: SliderGeom[]): void {
+  if (sliders.length === 0) return;
+  const shapes = buildSliderShapes(sliders, () => builder.getIdAllocator().allocate());
+  for (const shape of shapes) {
+    builder.appendShape(shape);
+  }
+}
+
 async function processComponent(
   page: Page,
   spec: ComponentSpec,
@@ -288,6 +303,12 @@ export async function convertSlide(
   builder: SpTreeBuilder,
   options: ConvertSlideOptions = {},
 ): Promise<{ layers: Layer[]; measureResult: MeasureResult; decisions: LayerDecision[] }> {
+  // Capture slider rail geometry up front, before the text measurement / exclusion
+  // passes mutate the DOM. collectSliders compensates for the deck-contract
+  // sanitizer (which strips the `.cfield` `<label>` rows the convert page loads),
+  // re-placing each rail where the unsanitized browser diff target paints it.
+  const sliders = await collectSliders(page);
+
   await clearMeasuredMarkers(page);
   const measureResult = await measureSlideText(page);
   await applyTextExclusion(page, measureResult);
@@ -409,6 +430,12 @@ export async function convertSlide(
     // Recover legend swatch colour boxes that the text-exclusion pass hid along
     // with their measured legend, and paint them above the component rasters.
     emitLegendSwatches(builder, await discoverLegendSwatches(page));
+
+    // Paint native rail + thumb for any range sliders. The `.calc` mapper draws
+    // the calculator's cards and result bars natively but never these
+    // `input[type=range]` sub-controls, so the rails and thumbs were dropped.
+    // Reconstructing them from the measured DOM geometry restores the column.
+    emitSliders(builder, sliders);
 
     appendTextRuns(builder, measureResult);
 

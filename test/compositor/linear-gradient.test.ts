@@ -4,7 +4,7 @@ import { cssAngleToLinAng } from '../../src/coords.js';
 import type { Layer } from '../../src/compositor/layer.js';
 import { tryLinearGradientMapper } from '../../src/compositor/native-mappers/linear-gradient.js';
 import { tryRoundedRectMapper } from '../../src/compositor/native-mappers/rounded-rect.js';
-import { parseLinearGradient } from '../../src/compositor/native-mappers/css-utils.js';
+import { borderRadiusToCornerAdj, parseLinearGradient } from '../../src/compositor/native-mappers/css-utils.js';
 
 function makeLayer(partial: Partial<Layer> & Pick<Layer, 'typeHint' | 'styles'>): Layer {
   return {
@@ -77,6 +77,25 @@ describe('linear-gradient mapper', () => {
     expect(geom?.attribute('prst')?.value).toBe('roundRect');
   });
 
+  it('threads stop alpha through parseLinearGradient', () => {
+    const parsed = parseLinearGradient(
+      'linear-gradient(105deg, rgba(22, 22, 22, 0.92) 0%, rgba(22, 22, 22, 0.25) 100%)',
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.angleDeg).toBe(105);
+    expect(parsed!.stops[0].alpha).toBeCloseTo(0.92, 5);
+    expect(parsed!.stops[1].alpha).toBeCloseTo(0.25, 5);
+  });
+
+  it('parses double-position stop syntax keeping the first position', () => {
+    const parsed = parseLinearGradient(
+      'linear-gradient(90deg, rgb(255, 255, 255) 0% 20%, transparent 20% 100%)',
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.stops[0].pos).toBe(0);
+    expect(parsed!.stops[1].pos).toBe(20_000);
+  });
+
   it('returns null for solid-rect layers', () => {
     const layer = makeLayer({
       typeHint: 'solid-rect',
@@ -93,5 +112,24 @@ describe('linear-gradient mapper', () => {
     });
     expect(tryLinearGradientMapper(layer, 2)).toBeNull();
     expect(tryRoundedRectMapper(layer, 2)).not.toBeNull();
+  });
+});
+
+describe('borderRadiusToCornerAdj', () => {
+  it('maps the CSS radius to adj = radius/min(w,h) * 100000', () => {
+    // 16px radius on a 100px-tall card → 16% of the short side.
+    expect(borderRadiusToCornerAdj(16, 200, 100)).toBe(16_000);
+    // 12px on a 120px short side → 10%.
+    expect(borderRadiusToCornerAdj(12, 300, 120)).toBe(10_000);
+  });
+
+  it('caps a full pill (radius ≥ half the short side) at 50000', () => {
+    expect(borderRadiusToCornerAdj(50, 100, 100)).toBe(50_000);
+    expect(borderRadiusToCornerAdj(200, 100, 100)).toBe(50_000);
+  });
+
+  it('returns 0 for a zero radius or degenerate box', () => {
+    expect(borderRadiusToCornerAdj(0, 100, 100)).toBe(0);
+    expect(borderRadiusToCornerAdj(10, 0, 100)).toBe(0);
   });
 });

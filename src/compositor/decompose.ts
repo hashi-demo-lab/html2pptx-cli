@@ -77,9 +77,30 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
       return true;
     };
 
-    const readStyles = (el: Element, pseudo?: string): LayerStyles | null => {
+    // The text stage runs before decompose and sets inline `visibility:hidden`
+    // on measured/injected text elements to keep their glyphs out of rasters
+    // while preserving layout. That hiding is incidental — the element's own box
+    // (a badge/pill/callout fill) is still meant to paint. Detect it so a leaf
+    // text element's background is not mistaken for a deck-authored hidden node.
+    const isTextExclusionHidden = (el: Element): boolean => {
+      const inline = (el as HTMLElement).style?.visibility;
+      if (inline !== 'hidden') return false;
+      return (
+        el.hasAttribute('data-html2pptx-measured') ||
+        el.classList.contains('html2pptx-injected')
+      );
+    };
+
+    const readStyles = (
+      el: Element,
+      pseudo?: string,
+      opts?: { ignoreExclusionHiding?: boolean },
+    ): LayerStyles | null => {
       const cs = pseudo ? getComputedStyle(el, pseudo) : getComputedStyle(el);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) {
+      const hidden =
+        cs.visibility === 'hidden' &&
+        !(opts?.ignoreExclusionHiding && isTextExclusionHidden(el));
+      if (cs.display === 'none' || hidden || parseFloat(cs.opacity) < 0.05) {
         return null;
       }
 
@@ -253,7 +274,25 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
 
     const considerElement = (el: Element): void => {
       if (isInsideComponent(el)) return;
-      if (isLeafTextElement(el)) return;
+
+      // A leaf-text element (a badge, pill, or callout bar whose only child is its
+      // own text) is rendered by the text stage as glyphs on a transparent box —
+      // its solid background fill is otherwise lost. Emit that fill as a native
+      // layer so it paints behind the text, then stop: the element has no child
+      // layers to descend into, and its decorative pseudo-elements (e.g. bullet
+      // dots) belong to the text content. Skip `complex` fills, which would
+      // raster the text region rather than capturing a crisp background.
+      if (isLeafTextElement(el)) {
+        const leafStyles = readStyles(el, undefined, { ignoreExclusionHiding: true });
+        if (
+          leafStyles &&
+          (hasVisualFill(leafStyles) || hasVisualShadow(leafStyles)) &&
+          classifyType(leafStyles) !== 'complex'
+        ) {
+          emitLayer(el, leafStyles);
+        }
+        return;
+      }
 
       const baseStyles = readStyles(el);
       let baseRastered = false;

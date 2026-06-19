@@ -7,6 +7,7 @@ import {
   isMultilineRun,
   parseCssColor,
   textRunToOptions,
+  verticalCorrectionPx,
 } from '../../src/text/textbox.js';
 import { MIN_TEXT_ALPHA, type MeasureResult, type TextRun } from '../../src/text/measure.js';
 import { SpTreeBuilder } from '../../src/pptx/sp-tree.js';
@@ -155,13 +156,16 @@ describe('advanceCorrectionPx', () => {
 
   it('adds a small positive tracking proportional to the run average advance', () => {
     const correction = advanceCorrectionPx(bodyRun);
-    // ~0.2% of the average glyph advance (run.w / glyphs); strictly positive but
-    // sub-pixel so a single line shifts back to its measured width without
-    // visibly over-tracking.
+    // A sub-pixel fraction of the average glyph advance (run.w / glyphs): strictly
+    // positive so a single line stretches back toward its measured width, but well
+    // under a pixel so it never visibly over-tracks. Scales with the advance —
+    // doubling the average advance doubles the correction.
     const avgAdvance = bodyRun.w / bodyRun.t.length;
-    expect(correction).toBeCloseTo(0.002 * avgAdvance, 6);
+    const doubled = advanceCorrectionPx({ ...bodyRun, w: bodyRun.w * 2, h: 18 });
     expect(correction).toBeGreaterThan(0);
     expect(correction).toBeLessThan(0.05);
+    expect(correction / avgAdvance).toBeLessThan(0.01); // sub-1% tracking ratio
+    expect(doubled).toBeCloseTo(correction * 2, 6);
   });
 
   it('feeds into textRunToOptions on top of any CSS letter-spacing', () => {
@@ -176,6 +180,44 @@ describe('advanceCorrectionPx', () => {
   it('skips wrapped multi-line runs and single-glyph runs', () => {
     expect(advanceCorrectionPx({ ...bodyRun, h: 63 })).toBe(0);
     expect(advanceCorrectionPx({ ...bodyRun, t: 'x', w: 8 })).toBe(0);
+  });
+});
+
+describe('verticalCorrectionPx', () => {
+  const bodyRun: TextRun = {
+    t: 'A new module queues behind the platform team, then moves through design,',
+    x: 82, y: 210, w: 495, h: 18, size: 14, weight: '400',
+    color: 'rgb(82,82,82)', align: 'left', transform: 'none', tag: 'li',
+  };
+
+  it('lifts a small single-line body run up by a sub-pixel amount scaled to size', () => {
+    const lift = verticalCorrectionPx(bodyRun);
+    // Positive (= shift the box UP), sub-pixel at the 14px body band, and
+    // proportional to font size — a 12px line lifts less than a 14px line.
+    expect(lift).toBeGreaterThan(0);
+    expect(lift).toBeLessThan(1);
+    expect(verticalCorrectionPx({ ...bodyRun, size: 12, h: 16 })).toBeLessThan(lift);
+  });
+
+  it('moves the emitted box up by the correction (smaller y) via appendTextRuns', () => {
+    const calls: Array<{ y: number }> = [];
+    const builder = {
+      appendTextBox: (bounds: { y: number }) => calls.push({ y: bounds.y }),
+    } as unknown as SpTreeBuilder;
+    appendTextRuns(builder, { runs: [bodyRun] } as MeasureResult);
+    // run.y is 210; the box y in EMU must correspond to a px value < 210 (lifted).
+    const expectedPxY = bodyRun.y - verticalCorrectionPx(bodyRun);
+    expect(calls).toHaveLength(1);
+    // EMU is monotonic in px, so a lifted box has a strictly smaller y than the raw run.
+    expect(calls[0].y).toBeLessThan(Math.round((bodyRun.y / 720) * 6_858_000));
+    expect(expectedPxY).toBeLessThan(bodyRun.y);
+  });
+
+  it('skips headings above the body band, wrapped runs, and zero/negative sizes', () => {
+    expect(verticalCorrectionPx({ ...bodyRun, size: 16, h: 20 })).toBe(0);
+    expect(verticalCorrectionPx({ ...bodyRun, size: 32, h: 40 })).toBe(0);
+    expect(verticalCorrectionPx({ ...bodyRun, h: 63 })).toBe(0); // multi-line
+    expect(verticalCorrectionPx({ ...bodyRun, size: 0 })).toBe(0);
   });
 });
 

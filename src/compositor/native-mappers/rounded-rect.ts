@@ -22,5 +22,6 @@ export function tryRoundedRectMapper(layer: Layer, shapeId: number): XElement | 
   return buildSolidRoundRect(shapeId, bounds, { r, g, b }, {
     name: `Layer ${layer.id}`,
     cornerAdj: cornerAdj > 0 ? cornerAdj : undefined,
+    fillAlpha: alpha < 1 ? alpha : undefined,
   });
 }

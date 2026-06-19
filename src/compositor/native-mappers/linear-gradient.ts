@@ -15,10 +15,16 @@ export function tryLinearGradientMapper(layer: Layer, shapeId: number): XElement
   const cornerAdj = borderRadiusToCornerAdj(maxBorderRadiusPx(layer.styles), width, height);
   const bounds = boundsFromPx(x, y, width, height);
 
+  const stops = parsed.stops.map((stop) => ({
+    pos: stop.pos,
+    color: stop.color,
+    alpha: stop.alpha,
+  }));
+
   return buildLinearGradientRoundRect(
     shapeId,
     bounds,
-    parsed.stops,
+    stops,
     parsed.angleDeg,
     {
       name: `Layer ${layer.id}`,

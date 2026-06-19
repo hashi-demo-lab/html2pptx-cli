@@ -66,8 +66,6 @@ describe('takeaway mapper', () => {
   });
 
   it('attaches an outer shadow for a parseable box-shadow', () => {
-    // parseBoxShadow splits naively on commas, so the color must not contain any
-    // (hex / named colors parse; rgba(...) with internal commas does not).
     const result = mapTakeawayComponent({
       spec: takeawaySpec({ box: { fill: 'rgb(22, 22, 22)', radius: 12, boxShadow: '#101828 0px 2px 8px 0px' } }),
       shapeIdStart: 2,
@@ -76,6 +74,31 @@ describe('takeaway mapper', () => {
     const effectLst = byLocal(spPr, 'effectLst');
     expect(effectLst).toBeDefined();
     expect(byLocal(effectLst!, 'outerShdw')).toBeDefined();
+  });
+
+  it('attaches an outer shadow for a multi-layer rgba() box-shadow (elevation token)', () => {
+    // parseBoxShadow now splits on top-level commas only, so rgba()/hsla()
+    // colors with internal commas parse and the drop-shadow layer emits.
+    const result = mapTakeawayComponent({
+      spec: takeawaySpec({
+        box: {
+          fill: 'rgb(22, 22, 22)',
+          radius: 12,
+          boxShadow: '0 0 0 1px rgba(22,22,22,.05), 0 2px 10px -4px rgba(16,24,40,.12)',
+        },
+      }),
+      shapeIdStart: 2,
+    });
+    const spPr = result.shapes[0].element(P.spPr)!;
+    const effectLst = byLocal(spPr, 'effectLst');
+    expect(effectLst).toBeDefined();
+    const outerShdw = byLocal(effectLst!, 'outerShdw');
+    expect(outerShdw).toBeDefined();
+    // The visible drop-shadow layer (16,24,40 @ 12% alpha), not the ring layer.
+    const srgb = byLocal(outerShdw!, 'srgbClr');
+    expect(srgb?.attribute('val')?.value).toBe('101828');
+    const alpha = byLocal(srgb!, 'alpha');
+    expect(alpha?.attribute('val')?.value).toBe('12000');
   });
 
   it('omits the shadow when box-shadow is none', () => {
