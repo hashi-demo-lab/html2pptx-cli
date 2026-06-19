@@ -255,6 +255,50 @@ describe('table mapper', () => {
     expect(pill.options.color).toEqual({ r: 105, g: 41, b: 196 });
   });
 
+  it('renders a label-only .phase-tag pill as a blue mono label with no background box', () => {
+    const result = mapTableComponent({
+      spec: {
+        id: 'data-table',
+        rootSelector: '.data-table',
+        bounds: { x: 64, y: 180, w: 1152, h: 320 },
+        classes: ['data-table'],
+        tagName: 'TABLE',
+        meta: {
+          rows: 1,
+          cols: 1,
+          cells: [{
+            row: 0, col: 0, text: 'Phase 1',
+            // `.phase-tag`: blue mono text, no background of its own.
+            pill: {
+              bounds: { x: 976, y: 210, w: 48, h: 14 },
+              color: 'rgb(15, 98, 254)', fontSize: 11, letterSpacing: 0,
+              fontFamily: '"IBM Plex Mono", Menlo, monospace', weight: '600', hasBackground: false,
+            },
+          }],
+        },
+      },
+      shapeIdStart: 5,
+    });
+
+    // The a:tbl cell stays empty — the label is the deferred text box, not a cell run.
+    const tc = result.shapes[0].element(A.graphic)?.element(A.graphicData)?.element(A.tbl)
+      ?.elements().find((e) => e.name.localName === 'tr')
+      ?.elements().find((e) => e.name.localName === 'tc');
+    expect(tc?.element(A.txBody)?.element(A.p)?.element(A.r)).toBeNull();
+
+    // One deferred label: blue, mono typeface, bold, centred over its own glyph box.
+    expect(result.deferredTextBoxes).toHaveLength(1);
+    const label = result.deferredTextBoxes![0];
+    expect(label.options.text).toBe('Phase 1');
+    expect(label.options.color).toEqual({ r: 15, g: 98, b: 254 });
+    expect(label.options.align).toBe('center');
+    expect(label.options.typeface).toBe('IBM Plex Mono');
+    expect(label.options.bold).toBe(true);
+
+    // `.phase-tag` is hidden before any raster fallback so its label is not doubled.
+    expect(result.textExclusions).toContain('.data-table .phase-tag');
+  });
+
   it('falls back to raster when no cell structure is available', () => {
     const result = mapTableComponent({
       spec: {

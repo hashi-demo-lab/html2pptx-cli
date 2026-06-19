@@ -217,6 +217,9 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
           color: string;
           fontSize: number;
           letterSpacing: number;
+          fontFamily: string;
+          weight: string;
+          hasBackground: boolean;
         };
       }> = [];
       const colWidths: number[] = [];
@@ -230,11 +233,14 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
           const cs = getComputedStyle(cell);
           colWidths[colIdx] = Math.max(colWidths[colIdx] ?? 0, rect.width);
           // A `.tag` pill carries its own background (native roundRect) and a
-          // centered label whose colour differs from the cell. Capture the
-          // pill label's text box (via a Range over its glyphs, so the text
-          // box matches the U4 top-anchored model) + style so the label can be
-          // drawn inside the pill instead of top-left in the a:tbl cell.
-          const tag = cell.querySelector(':scope > .tag') as HTMLElement | null;
+          // centered label whose colour differs from the cell. A `.phase-tag`
+          // is the label-only variant: blue mono text with NO background, so it
+          // must NOT get a roundRect (the standalone `.phase-tag` spec is skipped
+          // below) — only its label is drawn. Capture either span's label text
+          // box (via a Range over its glyphs, so the text box matches the U4
+          // top-anchored model) + style so the label can be drawn over its own
+          // box instead of top-left in the a:tbl cell.
+          const tag = cell.querySelector(':scope > .tag, :scope > .phase-tag') as HTMLElement | null;
           let tagRect: DOMRect | undefined;
           if (tag) {
             const range = document.createRange();
@@ -245,6 +251,9 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
               : tag.getBoundingClientRect();
           }
           const tagCs = tag ? getComputedStyle(tag) : undefined;
+          // A label-only pill (`.phase-tag`) has no background box of its own, so
+          // the table mapper draws just the label and emits no roundRect for it.
+          const tagHasBackground = !!tag && !tag.classList.contains('phase-tag');
           cells.push({
             row: rowIdx,
             col: colIdx,
@@ -269,6 +278,9 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
                   color: tagCs.color,
                   fontSize: parseFloat(tagCs.fontSize),
                   letterSpacing: parseFloat(tagCs.letterSpacing) || 0,
+                  fontFamily: tagCs.fontFamily,
+                  weight: tagCs.fontWeight,
+                  hasBackground: tagHasBackground,
                 },
               }
               : {}),
@@ -338,6 +350,12 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
       nodes.forEach((el, idx) => {
         if (seenNodes.has(el)) return;
         seenNodes.add(el);
+        // A `.phase-tag` inside a data table is a label-only pill with NO
+        // background. Its blue mono label is drawn by the table mapper (via the
+        // captured cell `pill`), so emitting a standalone spec here would only
+        // add a spurious pale roundRect the browser never paints. Skip it.
+        // (`.tag` pills DO carry a real background and are kept.)
+        if (el.classList.contains('phase-tag') && el.closest('table.data-table')) return;
         const rect = el.getBoundingClientRect();
         if (rect.width < 2 || rect.height < 2) return;
         const id = `html2pptx-component-${specs.length}`;

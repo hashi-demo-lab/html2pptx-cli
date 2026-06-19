@@ -18,6 +18,16 @@ export interface PillData {
   color: string;
   fontSize: number;
   letterSpacing: number;
+  /** Computed CSS font-family of the pill label; first family → label typeface. */
+  fontFamily?: string;
+  /** Computed CSS font-weight of the pill label (>=600 → bold run). */
+  weight?: string;
+  /**
+   * Whether the pill paints its own background box. `.tag` pills do (the tag
+   * mapper emits a roundRect under the label); `.phase-tag` is label-only, so
+   * its standalone spec is skipped and only this label is drawn.
+   */
+  hasBackground?: boolean;
 }
 
 export interface TableCellData {
@@ -193,6 +203,10 @@ function buildCell(tc: TableCellData): XElement {
 export function pillTextBox(tc: TableCellData): { bounds: EmuBounds; options: TextBoxOptions } {
   const pill = tc.pill!;
   const { r, g, b } = parseCssColor(pill.color);
+  // Label-only pills (`.phase-tag`) are blue mono text; pinning the pill's real
+  // family keeps glyph widths matching the browser (and the mono look), exactly
+  // like cell body text does for the a:tbl runs.
+  const typeface = firstFontFamily(pill.fontFamily);
   return {
     bounds: boundsFromPx(pill.bounds.x, pill.bounds.y, pill.bounds.w, pill.bounds.h),
     options: {
@@ -201,6 +215,8 @@ export function pillTextBox(tc: TableCellData): { bounds: EmuBounds; options: Te
       color: { r, g, b },
       align: 'center',
       letterSpacingPx: pill.letterSpacing || undefined,
+      ...(typeface ? { typeface } : {}),
+      ...(parseInt(pill.weight ?? '400', 10) >= 600 ? { bold: true } : {}),
       name: `Pill ${formatCellText(tc)}`,
     },
   };
@@ -371,7 +387,15 @@ export function mapTableComponent(ctx: MapperContext): MapperResult {
     deferredTextBoxes,
     rasterizeSubtree: false,
     preserveNativeOnRasterFallback: true,
-    textExclusions: [`${spec.rootSelector} th`, `${spec.rootSelector} td`, `${spec.rootSelector} .tag`],
+    // `.phase-tag` joins `.tag` here: its label is drawn as a deferred text box
+    // (pillTextBox), so it must be hidden before any raster fallback capture to
+    // avoid a doubled label.
+    textExclusions: [
+      `${spec.rootSelector} th`,
+      `${spec.rootSelector} td`,
+      `${spec.rootSelector} .tag`,
+      `${spec.rootSelector} .phase-tag`,
+    ],
     nextShapeId: shapeIdStart + 1,
   };
 }
