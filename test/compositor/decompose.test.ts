@@ -34,6 +34,16 @@ const DECOMPOSE_DECK_HTML = `<!DOCTYPE html>
     border-radius: 12px;
     background: rgb(0, 128, 255);
   }
+  .badge {
+    position: absolute;
+    left: 64px;
+    top: 540px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    background: rgb(38, 38, 38);
+    color: rgb(244, 244, 244);
+    font: 400 14px/1.43 monospace;
+  }
 </style>
 </head>
 <body>
@@ -42,6 +52,7 @@ const DECOMPOSE_DECK_HTML = `<!DOCTYPE html>
     <h1>Title only text</h1>
     <div class="card"></div>
     <div class="solid"></div>
+    <span class="badge">Resident Technology Services</span>
   </section>
 </div>
 </body>
@@ -88,6 +99,20 @@ describe.skipIf(!browserAvailable)('decomposeLayers', () => {
 
     const textLayer = layers.find((l) => l.tagName === 'h1');
     expect(textLayer).toBeUndefined();
+  });
+
+  it('emits the background fill of a leaf-text badge so it paints behind the text', async () => {
+    const layers = await decomposeLayers(session.page);
+
+    // A `<span>` whose only content is text but which carries a solid background
+    // (a badge/pill/callout) must still surface its fill as a native layer; the
+    // text stage draws glyphs on a transparent box and would otherwise drop it.
+    const badge = layers.find((l) => l.path.endsWith('.badge'));
+    expect(badge).toBeDefined();
+    expect(badge!.typeHint).toBe('solid-rect');
+    expect(badge!.styles.backgroundColor).toMatch(/rgb\(38,\s*38,\s*38\)/);
+    expect(badge!.bounds.x).toBeCloseTo(64, 0);
+    expect(badge!.bounds.y).toBeCloseTo(540, 0);
   });
 
   it('orders layers back to front by z-index and paint order', async () => {
