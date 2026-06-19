@@ -36,17 +36,8 @@ const THUMB_DIAMETER_PX = 14;
 
 /**
  * Collect every `input[type=range]` on the current slide with its measured rail
- * geometry and value fraction.
- *
- * Subtlety: the convert pipeline loads the *sanitized* deck HTML, and the deck
- * contract's allow-list does not include `<label>` — so sanitize-html unwraps
- * every `.cfield` label (its text + the `<output>` value readout become bare
- * inline nodes). That collapses each `.cfield` by one label row, lifting every
- * rail a few px and progressively compressing the column. The visual diff target
- * is the *original* (unsanitized) slide where the labels exist, so we re-add the
- * stripped per-`.cfield` label-row height (read from a CSS-faithful clone) back
- * into each rail's y, cumulatively, to land the rails where the browser paints
- * them. x / width / value-fraction are unaffected by the strip and used as-is.
+ * geometry and value fraction. `<label>` is allow-listed by the deck contract, so
+ * the sanitized DOM matches the browser layout and the input rects are used as-is.
  */
 export async function collectSliders(page: Page): Promise<SliderGeom[]> {
   return page.evaluate(() => {
@@ -56,44 +47,7 @@ export async function collectSliders(page: Page): Promise<SliderGeom[]> {
     if (!slide || !stage) return [] as Geom[];
     const stageRect = stage.getBoundingClientRect();
 
-    // Height of the `<label>` row the sanitizer stripped from a `.cfield`,
-    // measured from a clone styled per the deck's `.cfield label` rule (line-box
-    // + margin-bottom). Layout-derived rather than a hard-coded px shift, so it
-    // tracks the deck's font size.
-    const labelRowPx = (cf: Element, sampleOutput: Element | null): number => {
-      const probe = document.createElement('label');
-      probe.style.cssText =
-        'display:flex;justify-content:space-between;align-items:baseline;'
-        + 'font:400 12px/1.3 var(--sans);margin-bottom:3px;visibility:hidden;position:static';
-      probe.textContent = 'Mg';
-      if (sampleOutput) {
-        const out = document.createElement('output');
-        out.style.cssText = 'font:600 12px/1 var(--mono)';
-        out.textContent = sampleOutput.textContent ?? '';
-        probe.appendChild(out);
-      }
-      cf.insertBefore(probe, cf.firstChild);
-      const block = probe.getBoundingClientRect().height + parseFloat(getComputedStyle(probe).marginBottom);
-      cf.removeChild(probe);
-      return Math.max(0, block);
-    };
-
-    // The unwrapped lead text + `<output>` the sanitizer left behind still take
-    // some of the input's first line, so a re-added label row's *net* effect is
-    // the row height minus that residual. Two residuals, both stable Chromium
-    // inline-block line-box terms confirmed against the unsanitized render:
-    //  - WITHIN: how much the label lifts the input inside its own `.cfield`,
-    //  - PRIOR:  how much each fully-above `.cfield` grows (shifts those below).
-    const WITHIN_RESIDUAL_PX = 8;
-    const PRIOR_RESIDUAL_PX = 4;
-
-    // Apply the compensation in document order: each rail is shifted by its own
-    // label row (net WITHIN) plus the full row of every `.cfield` above it (net
-    // PRIOR), landing the rails where the unsanitized browser paints them.
-    const cfields = Array.from(slide.querySelectorAll('.cfield'));
     const out: Geom[] = [];
-    let priorShift = 0;
-
     slide.querySelectorAll('input[type=range]').forEach((el) => {
       const cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden') return;
@@ -108,18 +62,12 @@ export async function collectSliders(page: Page): Promise<SliderGeom[]> {
       if (!Number.isFinite(frac)) frac = 0;
       frac = Math.min(1, Math.max(0, frac));
 
-      const cf = el.closest('.cfield');
-      let shift = priorShift;
-      if (cf && cfields.includes(cf)) {
-        const row = labelRowPx(cf, cf.querySelector('output'));
-        shift += Math.max(0, row - WITHIN_RESIDUAL_PX);
-        priorShift += Math.max(0, row - PRIOR_RESIDUAL_PX);
-      }
-
+      // <label> is allow-listed (deck-contract), so the .cfield rows aren't
+      // collapsed and the input rect already sits where the browser paints it.
       out.push({
         bounds: {
           x: rect.left - stageRect.left,
-          y: rect.top - stageRect.top + shift,
+          y: rect.top - stageRect.top,
           w: rect.width,
           h: rect.height,
         },

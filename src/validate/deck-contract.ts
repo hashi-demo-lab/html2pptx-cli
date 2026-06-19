@@ -43,8 +43,12 @@ const DECK_ALLOWED_TAGS = [
   // calculator script bails on `if (!getElementById('in-queue')) return;`, so
   // stripping the range <input>s (and their <output> readouts) leaves every
   // .cbar bar at width 0 and every .cres result stuck at its " - " placeholder.
+  // <label> keeps the calculator field rows intact (its `for` attr is already
+  // allow-listed) — unwrapping it collapses each .cfield row, shifting the
+  // sliders and dropping the label text.
   'input',
   'output',
+  'label',
   'svg',
   'path',
   'g',
