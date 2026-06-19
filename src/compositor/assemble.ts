@@ -7,7 +7,7 @@ import type { XElement } from 'openxmlsdkts';
 import { P } from 'openxmlsdkts';
 import { applyTextExclusion } from '../browser/text-exclusion.js';
 import { StageCapture } from '../browser/capture.js';
-import { discoverComponents, selectorsForSpecs } from './component-discovery.js';
+import { discoverComponents, orderComponentsForPaint, selectorsForSpecs } from './component-discovery.js';
 import { mapComponent, matchComponent, type ComponentSpec, type MapperResult } from './component-registry.js';
 import { decomposeLayers } from './decompose.js';
 import type { Layer, LayerTypeHint } from './layer.js';
@@ -344,8 +344,16 @@ export async function convertSlide(
     await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
   }
 
+    // Paint enclosing components beneath the components they contain. A container
+    // (e.g. a `.quad`/`.calc` grid that draws opaque card fills) is often
+    // discovered after a component nested inside it (e.g. a `.tile-ic` icon or a
+    // `.calc-tag` pill, each rasterized/drawn as its own shape); appended in
+    // discovery order the container's fill would paint over and hide the nested
+    // component. Ordering containers first (lower z) lets the nested ones paint on
+    // top — the same back-to-front invariant the generic layer band already holds.
+    const orderedSpecs = orderComponentsForPaint(componentSpecs);
     let componentLayerId = 10_000;
-    for (const spec of componentSpecs) {
+    for (const spec of orderedSpecs) {
       if (!matchComponent(spec)) continue;
       await processComponent(
         page,

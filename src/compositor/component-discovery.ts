@@ -387,3 +387,32 @@ export function selectorsForSpecs(specs: ComponentSpec[]): string[] {
   }
   return [...selectors];
 }
+
+/**
+ * Order component specs so a container paints beneath the components it encloses.
+ *
+ * Components are appended to the spTree in array order (earlier = lower z). When a
+ * container component (e.g. a `.quad` grid that draws opaque `.tile` card fills)
+ * is discovered *after* a component nested inside it (e.g. a `.tile-ic` icon, which
+ * is rasterized as its own picture), the container's fill paints over the inner
+ * component and hides it. That is the icon-on-card occlusion: the registry visits
+ * `.tile-ic` before `.quad`, so the gray card fill lands on top of the icon.
+ *
+ * Sorting by descending bounds area is a total order consistent with geometric
+ * containment — a container is always strictly larger than what it contains — so
+ * an enclosing component sorts first (lower z) and the components nested inside it
+ * paint on top. The sort is stabilized on the original discovery index, so equal-
+ * area components keep their order and components that don't nest one inside the
+ * other are unaffected (their relative z-order is irrelevant when they don't
+ * overlap, and preserved when they tie on area).
+ */
+export function orderComponentsForPaint(specs: ComponentSpec[]): ComponentSpec[] {
+  const indexed = specs.map((spec, index) => ({ spec, index }));
+  indexed.sort((a, b) => {
+    const areaA = a.spec.bounds.w * a.spec.bounds.h;
+    const areaB = b.spec.bounds.w * b.spec.bounds.h;
+    if (areaA !== areaB) return areaB - areaA;
+    return a.index - b.index;
+  });
+  return indexed.map((entry) => entry.spec);
+}

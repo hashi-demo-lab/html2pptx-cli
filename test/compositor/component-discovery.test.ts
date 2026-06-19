@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { BrowserSession } from '../../src/browser/context.js';
-import { discoverComponents, selectorsForSpecs } from '../../src/compositor/component-discovery.js';
+import { discoverComponents, orderComponentsForPaint, selectorsForSpecs } from '../../src/compositor/component-discovery.js';
 import type { ComponentSpec } from '../../src/compositor/component-registry.js';
 import { isBrowserAvailable } from '../support/browser-availability.js';
 
@@ -27,6 +27,53 @@ describe('selectorsForSpecs', () => {
     ];
 
     expect(selectorsForSpecs(specs)).toEqual(['.tag']);
+  });
+});
+
+describe('orderComponentsForPaint', () => {
+  const spec = (id: string, bounds: ComponentSpec['bounds']): ComponentSpec => ({
+    id,
+    rootSelector: `#${id}`,
+    bounds,
+    classes: [id],
+    tagName: 'DIV',
+  });
+
+  it('moves an enclosing container before the components nested inside it', () => {
+    // Discovery order puts the icons first and the container quad last (the
+    // icon-on-card occlusion bug). The quad must end up first so its card fill
+    // paints beneath the icons rather than over them.
+    const icon0 = spec('tile-ic-0', { x: 50, y: 50, w: 26, h: 26 });
+    const icon1 = spec('tile-ic-1', { x: 400, y: 50, w: 26, h: 26 });
+    const quad = spec('quad', { x: 40, y: 40, w: 600, h: 300 });
+
+    const ordered = orderComponentsForPaint([icon0, icon1, quad]);
+
+    expect(ordered.map((s) => s.id)).toEqual(['quad', 'tile-ic-0', 'tile-ic-1']);
+    expect(ordered.indexOf(quad)).toBeLessThan(ordered.indexOf(icon0));
+    expect(ordered.indexOf(quad)).toBeLessThan(ordered.indexOf(icon1));
+  });
+
+  it('keeps discovery order for equal-area / non-nested components (stable)', () => {
+    const a = spec('a', { x: 0, y: 0, w: 100, h: 100 });
+    const b = spec('b', { x: 200, y: 0, w: 100, h: 100 });
+    const c = spec('c', { x: 400, y: 0, w: 100, h: 100 });
+
+    const ordered = orderComponentsForPaint([a, b, c]);
+
+    expect(ordered.map((s) => s.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('preserves an already-correct container-first order', () => {
+    // A data table (large, discovered first) with tag pills nested inside it is
+    // already in the right order; the area sort must not disturb it.
+    const table = spec('table', { x: 0, y: 0, w: 800, h: 400 });
+    const tag0 = spec('tag-0', { x: 100, y: 100, w: 40, h: 20 });
+    const tag1 = spec('tag-1', { x: 100, y: 200, w: 40, h: 20 });
+
+    const ordered = orderComponentsForPaint([table, tag0, tag1]);
+
+    expect(ordered.map((s) => s.id)).toEqual(['table', 'tag-0', 'tag-1']);
   });
 });
 
