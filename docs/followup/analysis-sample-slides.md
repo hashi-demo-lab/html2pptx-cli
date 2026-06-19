@@ -1,7 +1,7 @@
-# Pickles Deck — Slide-by-Slide Gap Analysis
+# sample deck — Slide-by-Slide Gap Analysis
 
-**Fixture:** `fixtures/pickles/index.html`
-**Slide count:** 27 (confirmed by `#count` and `PICKLES_SLIDE_COUNT` in `src/browser/slide-nav.ts`)
+**Fixture:** `fixtures/sample-deck/index.html`
+**Slide count:** 27 (confirmed by `#count` and `SAMPLE_SLIDE_COUNT` in `src/browser/slide-nav.ts`)
 **Plan:** `docs/plans/2026-06-18-001-feat-html-to-pptx-cli-plan.md`
 **Component Catalog:** `docs/brainstorms/2026-06-18-html-to-pptx-cli-requirements.md` (slide indices there are off-by-one vs this fixture; table below uses actual slide numbers)
 

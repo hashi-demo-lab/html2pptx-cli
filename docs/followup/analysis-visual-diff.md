@@ -1,11 +1,11 @@
-# Visual diff analysis — Pickles `out.pptx`
+# Visual diff analysis — sample deck `out.pptx`
 
 Pixel-level comparison of browser-rendered HTML vs LibreOffice-exported PPTX using the diff harness.
 
 **Date:** 2026-06-18
-**Fixture:** `fixtures/pickles/index.html`
+**Fixture:** `fixtures/sample-deck/index.html`
 **Output:** `out.pptx` (post-fix, 4.7 MB)
-**Command:** `./bin/html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts --threshold 0.01`
+**Command:** `./bin/html2pptx diff fixtures/sample-deck/index.html out.pptx --keep diff-artifacts --threshold 0.01`
 **Harness settings:** pixelmatch threshold 0.1, max diff pixel ratio 0.01 (1%)
 **Artifacts:** `diff-artifacts/` (`report.json`, `report.txt`, per-slide browser/pptx/diff PNGs)
 

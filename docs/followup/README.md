@@ -1,6 +1,6 @@
 # Follow-up work — visual quality
 
-Post-ship analysis for the Pickles deck conversion on `feat/html-to-pptx-cli`, after the NoNamespace OPC fix (`8155ab4`).
+Post-ship analysis for the sample deck conversion on `feat/html-to-pptx-cli`, after the NoNamespace OPC fix (`8155ab4`).
 
 ## Documents
 
@@ -10,7 +10,7 @@ Post-ship analysis for the Pickles deck conversion on `feat/html-to-pptx-cli`, a
 | [analysis-visual-diff.md](./analysis-visual-diff.md) | Full-slide diff harness results (1/27 pass at 0.01 threshold) |
 | [analysis-text-fidelity.md](./analysis-text-fidelity.md) | Text measurement, double-text, R5–R8 / AE6 gaps |
 | [analysis-compositor-layers.md](./analysis-compositor-layers.md) | Decompose, raster, native mappers, hybrid rendering |
-| [analysis-pickles-slides.md](./analysis-pickles-slides.md) | 27-slide inventory, registry coverage, component risks |
+| [analysis-sample-slides.md](./analysis-sample-slides.md) | 27-slide inventory, registry coverage, component risks |
 | [improvements-2026-06-18.md](./improvements-2026-06-18.md) | Week 1–2 quick wins: CI, Sharp, pino, cacache, css-tree, XSD |
 | [architecture-reliability-2026-06-18.md](./architecture-reliability-2026-06-18.md) | Week 3–6 roadmap: text fidelity, subprocess hardening, checkpoint/resume |
 
@@ -25,8 +25,8 @@ Post-ship analysis for the Pickles deck conversion on `feat/html-to-pptx-cli`, a
 
 ```bash
 npm run build
-./bin/html2pptx convert fixtures/pickles/index.html -o out.pptx
-./bin/html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts --threshold 0.01
+./bin/html2pptx convert fixtures/sample-deck/index.html -o out.pptx
+./bin/html2pptx diff fixtures/sample-deck/index.html out.pptx --keep diff-artifacts --threshold 0.01
 ```
 
 Worst diff artifacts: `diff-artifacts/slide-09-*`, `slide-16-*`, `slide-25-*`.

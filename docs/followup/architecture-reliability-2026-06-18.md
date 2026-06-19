@@ -2,7 +2,7 @@
 
 Follow-on from [improvements-2026-06-18.md](./improvements-2026-06-18.md). Codebase analysis of the conversion pipeline plus external research on document-generation reliability, visual oracles, subprocess hygiene, and observability. Focus: **quality + reliability gaps remaining after Week 1–2 hardening**.
 
-**Branch context:** `feat/html-to-pptx-cli` · Pickles fixture: **1/27 slides pass** at 0.01 diff threshold ([analysis-visual-diff.md](./analysis-visual-diff.md)).
+**Branch context:** `feat/html-to-pptx-cli` · sample-deck fixture: **1/27 slides pass** at 0.01 diff threshold ([analysis-visual-diff.md](./analysis-visual-diff.md)).
 
 **Stack constraint:** Augment **OpenXmlSdkTs + Playwright** — do not switch to pptxgenjs, Puppeteer, or non-browser renderers.
 
@@ -46,7 +46,7 @@ Key files: `src/convert/pipeline.ts`, `src/compositor/assemble.ts`, `src/diff/pe
 - **Hand-rolled resilience** — retry/backoff duplicated in `withSlideRetry`; no circuit breaker for repeated LO failures; no bulkhead isolation between browser and subprocess pools.
 - **No failure artifacts** — Playwright trace not captured on slide failure; no structured `error.type` taxonomy for exit-code analytics.
 
-**Quality (Pickles gate still red)**
+**Quality (sample-deck gate still red)**
 
 - **Text fidelity** — one text box per leaf, single `a:r` run; no font embedding; measured `textAlign` not written to OOXML ([analysis-text-fidelity.md](./analysis-text-fidelity.md)).
 - **Compositor coverage** — uncatalogued components (`.findings-recs`, `.takeaway`, matrix highlights) force raster or empty native shapes ([analysis-compositor-layers.md](./analysis-compositor-layers.md)).
@@ -125,7 +125,7 @@ Key files: `src/convert/pipeline.ts`, `src/compositor/assemble.ts`, `src/diff/pe
 | **Approach** | Browser-side evaluate pass populates `spec.meta.{cards,nodes,bars}` before `mapComponent`. Register `.findings-recs`, `.takeaway`, `.before-after`, matrix `mat-hit` highlighting in registry. |
 | **Precedent** | [analysis-compositor-layers.md](./analysis-compositor-layers.md) P0 fixes |
 | **Effort** | Medium (3–5 days) |
-| **Risk** | Scope creep per component type — prioritize Pickles P0 selectors first |
+| **Risk** | Scope creep per component type — prioritize sample-deck P0 selectors first |
 
 ### 7. Playwright tracing + failure classification
 
@@ -223,7 +223,7 @@ Key files: `src/convert/pipeline.ts`, `src/compositor/assemble.ts`, `src/diff/pe
 7. Batch throwaway slides for multi-layer diff round-trips
 8. sanitize-html in `validateDeckContract` (allowlist calculator scripts)
 
-### Week 5 — quality (Pickles gate)
+### Week 5 — quality (sample-deck gate)
 
 9. Component meta enrichment (cards, nodes, bars) + P0 registry entries
 10. Multi-`a:r` text runs + `a:pPr@algn` (dom-to-pptx patterns)
@@ -236,7 +236,7 @@ Key files: `src/convert/pipeline.ts`, `src/compositor/assemble.ts`, `src/diff/pe
 14. Docker-based visual-diff CI job with committed baselines
 15. Optional OTel metrics (`convert.slide.duration_ms`, `diff.layer.outcome`, `error.type` counter)
 
-**Success criteria for Week 5–6:** Pickles diff gate ≥15/27 pass at 0.01 threshold; re-run after slide 20 failure resumes from slide 21; zero zombie `soffice.bin` after 100-slide stress test.
+**Success criteria for Week 5–6:** sample-deck diff gate ≥15/27 pass at 0.01 threshold; re-run after slide 20 failure resumes from slide 21; zero zombie `soffice.bin` after 100-slide stress test.
 
 ---
 

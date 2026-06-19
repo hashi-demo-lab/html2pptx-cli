@@ -1,8 +1,8 @@
 import type { Page } from 'playwright';
 import { browserNavigationPolicy } from '../resilience/policies.js';
 
-/** Canonical slide count for the vendored Pickles fixture */
-export const PICKLES_SLIDE_COUNT = 27;
+/** Canonical slide count for the vendored sample deck fixture */
+export const SAMPLE_SLIDE_COUNT = 27;
 
 /** Build hash fragment for slide activation (KTD11): `#/${n}` */
 export function slideHash(slideNumber: number): string {

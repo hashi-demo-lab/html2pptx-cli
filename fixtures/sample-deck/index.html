@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI Readiness Assessment · Pickles Auctions</title>
+<title>AI Readiness Assessment · Northwind</title>
 <link href="fonts/fonts.css" rel="stylesheet">
 <style>
   /* IBM Carbon Design System — nexu-io/open-design design-systems/ibm */
@@ -433,7 +433,7 @@
   .matrix-slide .data-table td { padding: 5px 6px; }
   .matrix .mat-cell { font-size: 9px; line-height: 1.3; max-width: 120px; }
 
-  /* Model-your-time-savings calculator (ported from IBM AdvArch TFAI producer guide) */
+  /* Model-your-time-savings calculator */
   .calc { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: 30px; margin-top: 14px; align-items: start; }
   .calc-inputs { display: flex; flex-direction: column; gap: 12px; }
   .calc-group { display: flex; flex-direction: column; gap: 8px; }
@@ -715,11 +715,11 @@
 
 <section class="slide dark title-slide hero" data-name="Title">
   <div class="body-area hero-cover">
-    <div class="hero-kicker reveal d1"><span class="hero-mark"></span>HashiCorp Resident Technology Services</div>
+    <div class="hero-kicker reveal d1"><span class="hero-mark"></span>Platform Advisory Services</div>
     <div class="hero-mid">
       <h1 class="reveal d2">AI Readiness<br>Assessment</h1>
       <div class="hero-client-row reveal d3">
-        <span class="title-client">Pickles Auctions</span>
+        <span class="title-client">Northwind</span>
         <span class="hero-dot"></span>
         <span class="hero-sub">IaC maturity, end to end</span>
       </div>
@@ -756,7 +756,7 @@
         <h3>Skill Gaps</h3><p>App teams lack infrastructure expertise; platform teams lack AI workflow experience</p>
       </div>
     </div>
-    <div class="takeaway"><span class="takeaway-tag">The stakes</span><p>The upside is real — but it holds only on a foundation that can govern change at AI speed. This assessment maps where Pickles must harden that foundation first.</p></div>
+    <div class="takeaway"><span class="takeaway-tag">The stakes</span><p>The upside is real — but it holds only on a foundation that can govern change at AI speed. This assessment maps where your organization must harden that foundation first.</p></div>
   </div>
 </section>
 
@@ -769,12 +769,12 @@
     <div class="split-summary">
       <div class="layer-01 panel">
         <h3>Key Findings</h3>
-        <ul class="compact"><li>135 modules in the private registry, but few carry Terraform tests; testing is routinely skipped under delivery pressure.</li><li>IaC coverage self-assessed at 20–30% of the estate; new AI workloads are 100% IaC, while legacy apps remain click ops.</li><li>Module authoring is the core bottleneck: roughly two days for an expert and up to two weeks for others.</li><li>No policy-as-code (Sentinel or TF policy) and no shift-left scanning; compliance is enforced manually.</li><li>Credentials are static, manually managed variable sets mapped per subscription; tracked by hand.</li><li>Central platform-as-a-service with no consumer self-service; low Terraform literacy blocks delegation.</li></ul>
+        <ul class="compact"><li>A large catalog of modules in the private registry, but few carry automated tests; testing is routinely skipped under delivery pressure.</li><li>IaC coverage self-assessed at roughly a quarter of the estate; new AI workloads are fully IaC, while legacy apps remain click ops.</li><li>Module authoring is the core bottleneck: roughly two days for an expert and up to two weeks for others.</li><li>No policy-as-code and no shift-left scanning; compliance is enforced manually.</li><li>Credentials are static, manually managed variable sets mapped per cloud subscription; tracked by hand.</li><li>Central platform-as-a-service with no consumer self-service; low IaC literacy blocks delegation.</li></ul>
       </div>
       <div class="callout callout-info overall">
         <p class="overall-band">Overall readiness</p>
         <p class="overall-verdict"><b>2.1</b> / 5 &middot; Developing</p>
-        <p class="overall-note">A working HCP Terraform and registry foundation, held back by limited module testing, manual policy and credentials, and a single-team delivery model that AI-assisted authoring can help scale.</p>
+        <p class="overall-note">A working IaC platform and registry foundation, held back by limited module testing, manual policy and credentials, and a single-team delivery model that AI-assisted authoring can help scale.</p>
       </div>
     </div>
   </div>
@@ -787,7 +787,7 @@
     <div class="stat-cols">
       <div class="stat-col"><div class="stat-big">Faster Delivery</div><ul><li>App teams stop waiting weeks on the platform team</li><li>Projects ship without an infrastructure queue</li><li>Every engineer delivers at expert speed</li></ul></div>
       <div class="stat-col"><div class="stat-big">Consistent Quality</div><ul><li>Automated tests in every module — today, only a small number</li><li>Breaking changes caught before they reach production</li><li>Less rework and firefighting under delivery pressure</li></ul></div>
-      <div class="stat-col"><div class="stat-big">Security &amp; Compliance</div><ul><li>Policy-as-code enforces compliance and cost rules on every change</li><li>Security checks run automatically, not as slow manual reviews</li><li>One governed standard across the whole estate — ~70–80% unmanaged today</li></ul></div>
+      <div class="stat-col"><div class="stat-big">Security &amp; Compliance</div><ul><li>Policy-as-code enforces compliance and cost rules on every change</li><li>Security checks run automatically, not as slow manual reviews</li><li>One governed standard across the whole estate — most of which is unmanaged today</li></ul></div>
     </div>
     <p class="footnote">An executive view of the value detailed later in this report.</p>
   </div>
@@ -797,7 +797,7 @@
   <h2>Your IaC Gaps Create AI Risks</h2>
   <div class="body-area">
     <p class="lede">Every gap, technical or organisational, becomes a multiplied risk when AI agents enter the workflow</p>
-    <div class="gap-map"><div class="gap-row"><div class="gap-cell">No policy-as-code or shift-left scanning; compliance is enforced manually</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-security">Security</span><p>AI agents operate without consistent guardrails</p></div></div><div class="gap-row"><div class="gap-cell">Plan and apply run together; no PR-level plan review on the monorepo</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-automation">Automation</span><p>AI changes can apply without plan review and may replace live infrastructure</p></div></div><div class="gap-row"><div class="gap-cell">Few modules have Terraform tests; changes are pushed and fixed in HCP Terraform</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-quality">Quality</span><p>AI-generated code reaches production without tested, pre-approved patterns</p></div></div><div class="gap-row"><div class="gap-cell">Static, long-lived credentials managed by hand in variable sets</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-security">Security</span><p>Long-lived static credentials give any automated actor a large blast radius</p></div></div><div class="gap-row"><div class="gap-cell">Module publishing is manual; no automated module lifecycle</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-lifecycle">Lifecycle</span><p>AI scales module reuse faster than manual updates can keep modules current</p></div></div><div class="gap-row"><div class="gap-cell">Single platform team owns everything; no consumer self-service</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-operations">Operations</span><p>AI adoption spreads across teams with no clear owner</p></div></div></div>
+    <div class="gap-map"><div class="gap-row"><div class="gap-cell">No policy-as-code or shift-left scanning; compliance is enforced manually</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-security">Security</span><p>AI agents operate without consistent guardrails</p></div></div><div class="gap-row"><div class="gap-cell">Plan and apply run together; no PR-level plan review on the monorepo</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-automation">Automation</span><p>AI changes can apply without plan review and may replace live infrastructure</p></div></div><div class="gap-row"><div class="gap-cell">Few modules have automated tests; changes are pushed and fixed on the IaC platform</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-quality">Quality</span><p>AI-generated code reaches production without tested, pre-approved patterns</p></div></div><div class="gap-row"><div class="gap-cell">Static, long-lived credentials managed by hand in variable sets</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-security">Security</span><p>Long-lived static credentials give any automated actor a large blast radius</p></div></div><div class="gap-row"><div class="gap-cell">Module publishing is manual; no automated module lifecycle</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-lifecycle">Lifecycle</span><p>AI scales module reuse faster than manual updates can keep modules current</p></div></div><div class="gap-row"><div class="gap-cell">Single platform team owns everything; no consumer self-service</div><div class="gap-arrow">→</div><div class="gap-cell impact"><span class="tag tag-operations">Operations</span><p>AI adoption spreads across teams with no clear owner</p></div></div></div>
     <p class="footnote">Each coloured tag maps to one of the five assessment pillars.</p>
   </div>
 </section>
@@ -830,7 +830,7 @@
   <div class="body-area">
     <p class="lede">How changes flow from code to infrastructure, and where bottlenecks exist</p>
     <div class="findings-recs">
-      <div class="layer-01 panel"><h3>Findings</h3><ul><li>API-driven runs via GitHub Actions</li><li>Reusable workflows push to HCP Terraform, filtered by workspace and working directory</li><li>Monorepo on a single main branch</li><li>Per-environment subdirectories; no feature-branch isolation for changes</li><li>Plan and apply in one workflow</li><li>Manual approval gate on the workspace; no PR-level plan review between them</li><li>Speculative plans are inconsistent</li><li>Run locally; under delivery pressure, teams push and fix what breaks in HCP Terraform</li></ul></div>
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>API-driven runs via the CI/CD pipeline</li><li>Reusable workflows push to the IaC platform, filtered by workspace and working directory</li><li>Monorepo on a single main branch</li><li>Per-environment subdirectories; no feature-branch isolation for changes</li><li>Plan and apply in one workflow</li><li>Manual approval gate on the workspace; no PR-level plan review between them</li><li>Speculative plans are inconsistent</li><li>Run locally; under delivery pressure, teams push and fix what breaks on the IaC platform</li></ul></div>
       <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Formalise PR-gated plan review before apply</li><li><span class="rec-num">2</span>Separate plan and apply with an explicit approval gate</li><li><span class="rec-num">3</span>Introduce feature-branch isolation for changes on the monorepo</li><li><span class="rec-num">4</span>Codify variable sets and workspace wiring in IaC</li></ol></div>
     </div>
     <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>On a shared monorepo, reviewing the plan before apply is the priority. It makes every other change safe.</p></div>
@@ -842,8 +842,8 @@
   <div class="body-area">
     <p class="lede">Golden modules with baked-in compliance let you validate the template once instead of every deployment</p>
     <div class="findings-recs">
-      <div class="layer-01 panel"><h3>Findings</h3><ul><li>135 modules, repo-per-module</li><li>Automated semantic versioning (chore/feat/fix prefixes; default bump is patch)</li><li>No automated module tests</li><li>A small number of modules have Terraform tests; most ship untested</li><li>Manual publishing to the PMR</li><li>Tag in GitHub, then publish by hand</li><li>terraform-docs largely unused</li><li>Copilot output preferred; no enforced module composition standards</li></ul></div>
-      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Establish a golden, tested module standard (the registry already exists)</li><li><span class="rec-num">2</span>Bake automated Terraform tests into every module (fmt, validate, lint, test)</li><li><span class="rec-num">3</span>Use AI to author and maintain module tests, with a verification loop</li><li><span class="rec-num">4</span>Define module composition standards and conventions</li></ol></div>
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>A large module catalog, repo-per-module</li><li>Automated semantic versioning (chore/feat/fix prefixes; default bump is patch)</li><li>No automated module tests</li><li>A small number of modules have automated tests; most ship untested</li><li>Manual publishing to the module registry</li><li>Tag in the source repo, then publish by hand</li><li>Generated module docs largely unused</li><li>AI assistant output preferred; no enforced module composition standards</li></ul></div>
+      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Establish a golden, tested module standard (the registry already exists)</li><li><span class="rec-num">2</span>Bake automated tests into every module (fmt, validate, lint, test)</li><li><span class="rec-num">3</span>Use AI to author and maintain module tests, with a verification loop</li><li><span class="rec-num">4</span>Define module composition standards and conventions</li></ol></div>
     </div>
     <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>Automated module testing is the biggest quality gap. Baking tests into every module is the fastest way to ship changes with confidence.</p></div>
   </div>
@@ -854,8 +854,8 @@
   <div class="body-area">
     <p class="lede">How compliance is enforced today, and whether it can scale with AI-driven velocity</p>
     <div class="findings-recs">
-      <div class="layer-01 panel"><h3>Findings</h3><ul><li>Static, manual variable-set credentials</li><li>~17 workspaces share one Azure test variable set, organised per subscription</li><li>Subscription and identity sprawl</li><li>Credentials and subscription mappings are tracked by hand</li><li>No policy-as-code</li><li>No Sentinel or TF policy; no SKU, cost, or compliance guardrails</li><li>No shift-left scanning</li><li>No Checkov or Trivy; SonarCloud is used elsewhere but not on IaC</li></ul></div>
-      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Adopt dynamic credentials: OIDC trust from HCP Terraform to Azure</li><li><span class="rec-num">2</span>Adopt TF policy (HCL) for SKU/cost (FinOps) and compliance</li><li><span class="rec-num">3</span>Add shift-left scanning (Checkov, Trivy, SonarCloud) as pre-plan checks</li><li><span class="rec-num">4</span>Use policy guardrails to bound what automated changes can do</li></ol></div>
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>Static, manual variable-set credentials</li><li>Many workspaces share one cloud test variable set, organised per subscription</li><li>Subscription and identity sprawl</li><li>Credentials and subscription mappings are tracked by hand</li><li>No policy-as-code</li><li>No policy engine; no SKU, cost, or compliance guardrails</li><li>No shift-left scanning</li><li>No infrastructure security scanners; code-quality scanning is used elsewhere but not on IaC</li></ul></div>
+      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Adopt dynamic credentials: OIDC trust from the IaC platform to the cloud provider</li><li><span class="rec-num">2</span>Adopt policy-as-code for SKU/cost (FinOps) and compliance</li><li><span class="rec-num">3</span>Add shift-left scanning (security and code-quality scanners) as pre-plan checks</li><li><span class="rec-num">4</span>Use policy guardrails to bound what automated changes can do</li></ol></div>
     </div>
     <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>Dynamic credentials and policy-as-code are foundational. Both need to be in place before AI agents are given access to infrastructure.</p></div>
   </div>
@@ -866,8 +866,8 @@
   <div class="body-area">
     <p class="lede">Module update cadence is the top Day 2 concern; AI can transform lifecycle for producers and consumers</p>
     <div class="findings-recs">
-      <div class="layer-01 panel"><h3>Findings</h3><ul><li>Versioned, but no pre-PMR test gate</li><li>Automated semantic versioning per module; publishing is manual</li><li>Drift managed reactively</li><li>Yearly AKS upgrades limit state drift; legacy AKS sits in a separate repo</li><li>Modules change infrequently</li><li>Updates driven mainly by provider breaking changes and compliance requirements</li><li>No drift or upgrade automation</li><li>Day 2 operations are manual; no provider-upgrade workflows</li></ul></div>
-      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Add a pre-PMR test gate to the existing semantic releases</li><li><span class="rec-num">2</span>Automate module publishing on tag for consistent promotion</li><li><span class="rec-num">3</span>Add automated drift detection</li><li><span class="rec-num">4</span>Add automated provider-upgrade workflows</li><li><span class="rec-num">5</span>Use AI for Day 2 updates so module maintenance scales</li></ol></div>
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>Versioned, but no pre-registry test gate</li><li>Automated semantic versioning per module; publishing is manual</li><li>Drift managed reactively</li><li>Yearly managed-cluster upgrades limit state drift; legacy clusters sit in a separate repo</li><li>Modules change infrequently</li><li>Updates driven mainly by provider breaking changes and compliance requirements</li><li>No drift or upgrade automation</li><li>Day 2 operations are manual; no provider-upgrade workflows</li></ul></div>
+      <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Add a pre-registry test gate to the existing semantic releases</li><li><span class="rec-num">2</span>Automate module publishing on tag for consistent promotion</li><li><span class="rec-num">3</span>Add automated drift detection</li><li><span class="rec-num">4</span>Add automated provider-upgrade workflows</li><li><span class="rec-num">5</span>Use AI for Day 2 updates so module maintenance scales</li></ol></div>
     </div>
     <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>Lifecycle automation is where AI delivers the highest return, turning weeks of manual update work into hours.</p></div>
   </div>
@@ -878,7 +878,7 @@
   <div class="body-area">
     <p class="lede">RACIs, team topologies, and EA visibility determine whether AI adoption scales or stalls</p>
     <div class="findings-recs">
-      <div class="layer-01 panel"><h3>Findings</h3><ul><li>Central platform-as-a-service</li><li>Teams consume infrastructure but don't run Terraform, often not even a plan</li><li>Single-team governance</li><li>One platform team governs all workspaces today</li><li>Low Terraform literacy in teams</li><li>In-house Terraform training exists, but standards aren't shared org-wide</li><li>No consumer visibility</li><li>Teams receive RBAC access and a secret reference, not workspace visibility</li></ul></div>
+      <div class="layer-01 panel"><h3>Findings</h3><ul><li>Central platform-as-a-service</li><li>Teams consume infrastructure but don't run IaC, often not even a plan</li><li>Single-team governance</li><li>One platform team governs all workspaces today</li><li>Low IaC literacy in teams</li><li>In-house IaC training exists, but standards aren't shared org-wide</li><li>No consumer visibility</li><li>Teams receive RBAC access and a secret reference, not workspace visibility</li></ul></div>
       <div class="layer-01 panel rec-panel"><h3>Recommendations</h3><ol class="rec-list"><li><span class="rec-num">1</span>Define clear RACIs: who produces, consumes, and governs</li><li><span class="rec-num">2</span>Turn the in-house training into shared, org-wide standards</li><li><span class="rec-num">3</span>Reposition platform team as enabler with self-service model</li><li><span class="rec-num">4</span>Add estate visibility so drift and click-ops are surfaced</li></ol></div>
     </div>
     <div class="takeaway"><span class="takeaway-tag">Key takeaway</span><p>Clear ownership and shared standards are prerequisites for scaling AI adoption across teams.</p></div>
@@ -891,11 +891,11 @@
     <p class="lede">Four guardrail types assessed against current capabilities</p>
     <div class="guard-grid"><div class="guard-card"><div class="guard-head"><span class="guard-type">Inherent</span><span class="tag tag-info">Partial</span></div>
     <p class="guard-desc">Controls hardcoded into modules and cloud org policy</p>
-    <div class="guard-cols"><div><span class="lbl">Current</span><p>Azure RBAC via AD groups and a 135-module registry, but no compliance baked into modules</p></div><div><span class="lbl">Needed</span><p>Golden, tested modules with org policy and restrictions baked in</p></div></div></div><div class="guard-card"><div class="guard-head"><span class="guard-type">Preventative</span><span class="tag tag-info">Absent</span></div>
+    <div class="guard-cols"><div><span class="lbl">Current</span><p>Cloud RBAC via directory groups and a large module registry, but no compliance baked into modules</p></div><div><span class="lbl">Needed</span><p>Golden, tested modules with org policy and restrictions baked in</p></div></div></div><div class="guard-card"><div class="guard-head"><span class="guard-type">Preventative</span><span class="tag tag-info">Absent</span></div>
     <p class="guard-desc">Controls that run at plan/apply time to block non-compliant changes</p>
-    <div class="guard-cols"><div><span class="lbl">Current</span><p>Manual approval gate on apply only; no policy-as-code and no pre-plan scanning</p></div><div><span class="lbl">Needed</span><p>TF policy (HCL) enforced at plan/apply plus Checkov/Trivy run tasks</p></div></div></div><div class="guard-card"><div class="guard-head"><span class="guard-type">Detective</span><span class="tag tag-info">Minimal</span></div>
+    <div class="guard-cols"><div><span class="lbl">Current</span><p>Manual approval gate on apply only; no policy-as-code and no pre-plan scanning</p></div><div><span class="lbl">Needed</span><p>Policy-as-code enforced at plan/apply plus security-scanner run tasks</p></div></div></div><div class="guard-card"><div class="guard-head"><span class="guard-type">Detective</span><span class="tag tag-info">Minimal</span></div>
     <p class="guard-desc">Controls that scan deployed infrastructure for compliance drift</p>
-    <div class="guard-cols"><div><span class="lbl">Current</span><p>Yearly AKS upgrades to limit drift; no continuous drift or compliance scanning</p></div><div><span class="lbl">Needed</span><p>Continuous drift detection and compliance scanning across the estate</p></div></div></div><div class="guard-card"><div class="guard-head"><span class="guard-type">Remediative</span><span class="tag tag-info">None</span></div>
+    <div class="guard-cols"><div><span class="lbl">Current</span><p>Yearly managed-cluster upgrades to limit drift; no continuous drift or compliance scanning</p></div><div><span class="lbl">Needed</span><p>Continuous drift detection and compliance scanning across the estate</p></div></div></div><div class="guard-card"><div class="guard-head"><span class="guard-type">Remediative</span><span class="tag tag-info">None</span></div>
     <p class="guard-desc">Controls that auto-correct non-compliant infrastructure</p>
     <div class="guard-cols"><div><span class="lbl">Current</span><p>No auto-remediation; click-ops fixes applied manually</p></div><div><span class="lbl">Needed</span><p>Agent-assisted remediation loops, after inherent and preventative controls land</p></div></div></div></div>
     <p class="footnote">Policy enforcement and secrets management are foundational — policy-as-code, dynamic credentials, and just-in-time secrets must be in place before AI agents access infrastructure.</p>
@@ -909,15 +909,15 @@
     <div class="findings-recs">
       <div class="layer-01 panel"><h3>Identified in Engagement</h3><ul>
         <li><strong>Self-service for the service desk</strong> — no-code provisioning concern</li>
-        <li><strong>ITSM / change-management integration</strong> — ServiceNow / Jira Service Management</li>
-        <li><strong>Ephemeral environments via Backstage</strong> — Terraform Stacks for on-demand envs</li>
+        <li><strong>ITSM / change-management integration</strong> — service-management tooling</li>
+        <li><strong>Ephemeral environments via a developer portal</strong> — stacks for on-demand envs</li>
         <li><strong>FinOps-driven policy</strong> — govern SKUs and tie budgets to lifecycle stage</li>
       </ul></div>
       <div class="layer-01 panel rec-panel"><h3>Recommended Next Steps</h3><ol class="rec-list">
-        <li><span class="rec-num">1</span>Adopt the Terraform developer catalog / blueprints (GA H2)</li>
+        <li><span class="rec-num">1</span>Adopt a developer catalog / blueprints capability</li>
         <li><span class="rec-num">2</span>Defer ITSM integration until foundational module/testing work lands</li>
-        <li><span class="rec-num">3</span>Pilot Terraform Stacks for on-demand environments once golden modules are mature</li>
-        <li><span class="rec-num">4</span>Stage TF policy by environment: budget/SKU at POC/MVP, compliance/HA gates at prod</li>
+        <li><span class="rec-num">3</span>Pilot stacks for on-demand environments once golden modules are mature</li>
+        <li><span class="rec-num">4</span>Stage policy by environment: budget/SKU at POC/MVP, compliance/HA gates at prod</li>
       </ol></div>
     </div>
     <p class="footnote">These topics represent additional transformation opportunities identified during the engagement.</p>
@@ -936,7 +936,7 @@
   <h2>Prioritised Gap Inventory</h2>
   <div class="body-area">
     <p class="lede">Gaps ranked by risk and impact across all five pillars</p>
-    <div class="table-wrap layer-01"><table class="data-table compact"><thead><tr><th>#</th><th>Gap</th><th>Risk if Unaddressed</th><th>Pillar</th><th>Priority</th></tr></thead><tbody><tr><td class="num">1</td><td>No automated module testing</td><td>Untested modules reach the PMR; breaking changes hit consumers in prod</td><td><span class="tag tag-quality">Quality</span></td><td><span class="tag tag-error">Critical</span></td></tr><tr><td class="num">2</td><td>No policy-as-code (Sentinel / TF policy)</td><td>Compliance enforced manually; no SKU/cost guardrails; unsafe for AI agents</td><td><span class="tag tag-security">Security</span></td><td><span class="tag tag-error">Critical</span></td></tr><tr><td class="num">3</td><td>Static, manually-managed credentials</td><td>Long-lived secrets and team-held subscription mapping; large blast radius</td><td><span class="tag tag-security">Security</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">4</td><td>No PR-level plan review on the monorepo</td><td>Plan+apply run together; one bad change can break many workspaces</td><td><span class="tag tag-automation">Automation</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">5</td><td>Module authoring bottleneck (days to weeks)</td><td>Module build-out blocks every project; still the constraint after two years</td><td><span class="tag tag-quality">Quality</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">6</td><td>No shift-left scanning on IaC</td><td>Misconfigurations surface late or in prod; no automated quality gate</td><td><span class="tag tag-security">Security</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">7</td><td>Manual module publishing to the PMR</td><td>Slow, error-prone promotion; tag-based flow won't trigger HCP Terraform tests</td><td><span class="tag tag-lifecycle">Lifecycle</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">8</td><td>No automated drift detection / provider-upgrade workflow</td><td>Drift accrues between yearly AKS upgrades; AzureRM breaks handled reactively</td><td><span class="tag tag-lifecycle">Lifecycle</span></td><td><span class="tag tag-info">Medium</span></td></tr><tr><td class="num">9</td><td>No consumer self-service or RACIs; low TF literacy</td><td>Platform team is a single point of delivery; can't delegate or scale</td><td><span class="tag tag-operations">Operations</span></td><td><span class="tag tag-info">Medium</span></td></tr><tr><td class="num">10</td><td>~70–80% of estate outside IaC; legacy click ops</td><td>Drift, inconsistency, and no guardrails across the unmanaged majority</td><td><span class="tag tag-operations">Operations</span></td><td><span class="tag tag-info">Medium</span></td></tr></tbody></table></div>
+    <div class="table-wrap layer-01"><table class="data-table compact"><thead><tr><th>#</th><th>Gap</th><th>Risk if Unaddressed</th><th>Pillar</th><th>Priority</th></tr></thead><tbody><tr><td class="num">1</td><td>No automated module testing</td><td>Untested modules reach the registry; breaking changes hit consumers in prod</td><td><span class="tag tag-quality">Quality</span></td><td><span class="tag tag-error">Critical</span></td></tr><tr><td class="num">2</td><td>No policy-as-code</td><td>Compliance enforced manually; no SKU/cost guardrails; unsafe for AI agents</td><td><span class="tag tag-security">Security</span></td><td><span class="tag tag-error">Critical</span></td></tr><tr><td class="num">3</td><td>Static, manually-managed credentials</td><td>Long-lived secrets and team-held subscription mapping; large blast radius</td><td><span class="tag tag-security">Security</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">4</td><td>No PR-level plan review on the monorepo</td><td>Plan+apply run together; one bad change can break many workspaces</td><td><span class="tag tag-automation">Automation</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">5</td><td>Module authoring bottleneck (days to weeks)</td><td>Module build-out blocks every project; still the constraint after two years</td><td><span class="tag tag-quality">Quality</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">6</td><td>No shift-left scanning on IaC</td><td>Misconfigurations surface late or in prod; no automated quality gate</td><td><span class="tag tag-security">Security</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">7</td><td>Manual module publishing to the registry</td><td>Slow, error-prone promotion; tag-based flow won't trigger platform tests</td><td><span class="tag tag-lifecycle">Lifecycle</span></td><td><span class="tag tag-warning">High</span></td></tr><tr><td class="num">8</td><td>No automated drift detection / provider-upgrade workflow</td><td>Drift accrues between yearly cluster upgrades; provider breaks handled reactively</td><td><span class="tag tag-lifecycle">Lifecycle</span></td><td><span class="tag tag-info">Medium</span></td></tr><tr><td class="num">9</td><td>No consumer self-service or RACIs; low IaC literacy</td><td>Platform team is a single point of delivery; can't delegate or scale</td><td><span class="tag tag-operations">Operations</span></td><td><span class="tag tag-info">Medium</span></td></tr><tr><td class="num">10</td><td>Most of the estate outside IaC; legacy click ops</td><td>Drift, inconsistency, and no guardrails across the unmanaged majority</td><td><span class="tag tag-operations">Operations</span></td><td><span class="tag tag-info">Medium</span></td></tr></tbody></table></div>
     <p class="footnote"><strong>2 Critical, 5 High, 3 Medium</strong> — module testing and policy-as-code must close before AI agents are granted infrastructure access.</p>
   </div>
 </section>
@@ -945,7 +945,7 @@
   <h2>Gap-to-Recommendation Mapping</h2>
   <div class="body-area">
     <p class="lede">Each gap maps to a specific remediation action within the transformation roadmap</p>
-    <div class="table-wrap layer-01"><table class="data-table"><thead><tr><th>Gap</th><th>Remediation</th><th>Phase</th><th>Pillar</th></tr></thead><tbody><tr><td>No module testing</td><td>AI-authored Terraform tests baked into every module workflow</td><td><span class="phase-tag">Phase 1</span></td><td><span class="tag tag-quality">Quality</span></td></tr><tr><td>No policy-as-code</td><td>Agentic TF policy (HCL) for SKU/cost + compliance</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-security">Security</span></td></tr><tr><td>Static credentials</td><td>OIDC trust from HCP Terraform to Azure</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-security">Security</span></td></tr><tr><td>No PR plan review</td><td>PR-gated plan with decorations across all workspaces</td><td><span class="phase-tag">Phase 1</span></td><td><span class="tag tag-automation">Automation</span></td></tr><tr><td>Module bottleneck</td><td>Standardised AI module-authoring workflow (days → hours)</td><td><span class="phase-tag">Phase 1</span></td><td><span class="tag tag-quality">Quality</span></td></tr><tr><td>No shift-left scanning</td><td>Checkov/Trivy + SonarCloud run tasks, failures auto-fixed by agent</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-security">Security</span></td></tr><tr><td>Manual publishing</td><td>Automated tag → PMR publish with a pre-PMR test gate</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-lifecycle">Lifecycle</span></td></tr><tr><td>No drift/upgrade automation</td><td>AI Day 2 workflows: drift detection and provider upgrades</td><td><span class="phase-tag">Phase 3</span></td><td><span class="tag tag-lifecycle">Lifecycle</span></td></tr><tr><td>No self-service / RACIs</td><td>Terraform developer catalog + golden modules; RACIs and CCoE</td><td><span class="phase-tag">Phase 3</span></td><td><span class="tag tag-operations">Operations</span></td></tr><tr><td>Estate outside IaC</td><td>Phased import/recreate of the unmanaged estate via AI-assisted authoring</td><td><span class="phase-tag">Phase 3</span></td><td><span class="tag tag-operations">Operations</span></td></tr></tbody></table></div>
+    <div class="table-wrap layer-01"><table class="data-table"><thead><tr><th>Gap</th><th>Remediation</th><th>Phase</th><th>Pillar</th></tr></thead><tbody><tr><td>No module testing</td><td>AI-authored tests baked into every module workflow</td><td><span class="phase-tag">Phase 1</span></td><td><span class="tag tag-quality">Quality</span></td></tr><tr><td>No policy-as-code</td><td>Agentic policy-as-code for SKU/cost + compliance</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-security">Security</span></td></tr><tr><td>Static credentials</td><td>OIDC trust from the IaC platform to the cloud provider</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-security">Security</span></td></tr><tr><td>No PR plan review</td><td>PR-gated plan with decorations across all workspaces</td><td><span class="phase-tag">Phase 1</span></td><td><span class="tag tag-automation">Automation</span></td></tr><tr><td>Module bottleneck</td><td>Standardised AI module-authoring workflow (days → hours)</td><td><span class="phase-tag">Phase 1</span></td><td><span class="tag tag-quality">Quality</span></td></tr><tr><td>No shift-left scanning</td><td>Security and code-quality run tasks, failures auto-fixed by agent</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-security">Security</span></td></tr><tr><td>Manual publishing</td><td>Automated tag → registry publish with a pre-registry test gate</td><td><span class="phase-tag">Phase 2</span></td><td><span class="tag tag-lifecycle">Lifecycle</span></td></tr><tr><td>No drift/upgrade automation</td><td>AI Day 2 workflows: drift detection and provider upgrades</td><td><span class="phase-tag">Phase 3</span></td><td><span class="tag tag-lifecycle">Lifecycle</span></td></tr><tr><td>No self-service / RACIs</td><td>Developer catalog + golden modules; RACIs and Cloud CoE</td><td><span class="phase-tag">Phase 3</span></td><td><span class="tag tag-operations">Operations</span></td></tr><tr><td>Estate outside IaC</td><td>Phased import/recreate of the unmanaged estate via AI-assisted authoring</td><td><span class="phase-tag">Phase 3</span></td><td><span class="tag tag-operations">Operations</span></td></tr></tbody></table></div>
     <p class="footnote">Phase 1 addresses critical and foundational gaps; Phases 2–3 build on the foundation.</p>
   </div>
 </section>
@@ -977,7 +977,7 @@
         <div class="tl-card pillar-security">
           <div class="tl-card-head"><span class="tl-phase">Enable</span><span class="tl-span">3–6 mo</span></div>
           <span class="tl-pillar">Security</span>
-          <ul><li>Dynamic credentials (OIDC to Azure)</li><li>Policy-as-code + shift-left scanning</li><li>Policy-driven cost controls</li><li>Automated publishing + pre-PMR test gate</li></ul>
+          <ul><li>Dynamic credentials (OIDC to cloud)</li><li>Policy-as-code + shift-left scanning</li><li>Policy-driven cost controls</li><li>Automated publishing + pre-registry test gate</li></ul>
         </div>
         <div class="tl-card pillar-lifecycle">
           <div class="tl-card-head"><span class="tl-phase">Accelerate</span><span class="tl-span">6–9 mo</span></div>
@@ -987,7 +987,7 @@
         <div class="tl-card pillar-operations">
           <div class="tl-card-head"><span class="tl-phase">Scale</span><span class="tl-span">9–12+ mo</span></div>
           <span class="tl-pillar">Operations</span>
-          <ul><li>Org-wide self-service (SSO)</li><li>Stacks + Backstage envs</li><li>Cloud CoE + estate dashboards</li></ul>
+          <ul><li>Org-wide self-service (SSO)</li><li>Stacks + developer-portal envs</li><li>Cloud CoE + estate dashboards</li></ul>
         </div>
       </div>
     </div>
@@ -1010,15 +1010,15 @@
 <section class="slide" data-name="Module Authoring">
   <h2>Module Authoring, Before and After</h2>
   <div class="body-area">
-    <p class="lede">How a new Terraform module gets built today vs agentic</p>
+    <p class="lede">How a new IaC module gets built today vs agentic</p>
     <div class="before-after">
       <div class="ba-col today">
         <div class="ba-head"><span class="ba-tag">Today</span><h3>Manual authoring</h3></div>
         <ul>
-          <li>A new module queues behind the platform team, then moves through design, build, security review, and manual publishing to the PMR — two days for an expert, up to two weeks for everyone else.</li>
-          <li>Tests are written by hand, if at all — a small number of the 135 registry modules carry Terraform tests — so quality rides on who authored it, and defects surface downstream where they cost most.</li>
+          <li>A new module queues behind the platform team, then moves through design, build, security review, and manual publishing to the registry — two days for an expert, up to two weeks for everyone else.</li>
+          <li>Tests are written by hand, if at all — only a small number of registry modules carry automated tests — so quality rides on who authored it, and defects surface downstream where they cost most.</li>
           <li>Modules are authored without enforced composition standards, so structure and quality vary from one module to the next.</li>
-          <li>With no consumer self-service and low Terraform literacy, new modules funnel through a single platform team — so supply is capped by that team's capacity.</li>
+          <li>With no consumer self-service and low IaC literacy, new modules funnel through a single platform team — so supply is capped by that team's capacity.</li>
           <li>Authoring is serial — modules are built one at a time, so requests from different teams can't progress in parallel.</li>
         </ul>
         <p class="ba-summary"><span class="lbl">The cost</span>Every project waits on the same scarce module-authoring capacity.</p>
@@ -1027,8 +1027,8 @@
         <div class="ba-head"><span class="ba-tag">After</span><h3>Module Authoring — Agentic workflow</h3></div>
         <ul>
           <li>A human agrees the module's contract and standards once; the agent authors to spec — effort shifts from writing modules to deciding what good looks like, and authoring drops from days to hours.</li>
-          <li>Tests are generated from the contract and run inside the agent's loop, so quality is built in before a human reviews — defects caught at the cheapest point, not after the PMR.</li>
-          <li>Publishing is automated through CI/CD with a pre-PMR test gate, so every module ships consistent and consumers trust the registry instead of re-reviewing it.</li>
+          <li>Tests are generated from the contract and run inside the agent's loop, so quality is built in before a human reviews — defects caught at the cheapest point, not after the registry.</li>
+          <li>Publishing is automated through CI/CD with a pre-registry test gate, so every module ships consistent and consumers trust the registry instead of re-reviewing it.</li>
           <li>Platform engineers review and approve instead of authoring — the same team produces far more modules without growing.</li>
           <li>Authoring is concurrent — agents build many modules in parallel, so simultaneous requests no longer wait on each other.</li>
         </ul>
@@ -1081,8 +1081,8 @@
 <section class="slide dark title-slide hero" data-name="Thank You">
   <div class="body-area statement">
     <h1 class="display reveal d1">Thank You</h1>
-    <p class="lede reveal d2">AI Readiness Assessment · Pickles Auctions</p>
-    <p class="mono reveal d3">HashiCorp Resident Technology Services</p>
+    <p class="lede reveal d2">AI Readiness Assessment · Northwind</p>
+    <p class="mono reveal d3">Platform Advisory Services</p>
   </div>
 </section>
 
@@ -1123,7 +1123,7 @@
   <h2>Your Path to AI-Ready Infrastructure</h2>
   <div class="body-area">
     <p class="lede">Each phase delivers measurable outcomes and unlocks the next</p>
-    <div class="roadmap-grid"><div class="roadmap-phase pillar-automation"><h3>Foundation</h3><ul><li>AI module authoring (days → hours)</li><li>AI-authored module tests</li><li>PR-gated plan review + decorations</li><li>Codify variable sets in IaC</li></ul></div><div class="roadmap-phase pillar-security"><h3>Enable</h3><ul><li>Dynamic credentials (OIDC to Azure)</li><li>Policy-as-code + shift-left scanning</li><li>Policy-driven cost controls</li><li>Automated publishing + pre-PMR test gate</li></ul></div><div class="roadmap-phase pillar-lifecycle"><h3>Accelerate</h3><ul><li>AI Day 2: drift + provider upgrades</li><li>AI consumption, catalog, estate import</li></ul></div><div class="roadmap-phase pillar-operations"><h3>Scale</h3><ul><li>Org-wide self-service (SSO)</li><li>Stacks + Backstage envs</li><li>Cloud CoE + estate dashboards</li></ul></div></div>
+    <div class="roadmap-grid"><div class="roadmap-phase pillar-automation"><h3>Foundation</h3><ul><li>AI module authoring (days → hours)</li><li>AI-authored module tests</li><li>PR-gated plan review + decorations</li><li>Codify variable sets in IaC</li></ul></div><div class="roadmap-phase pillar-security"><h3>Enable</h3><ul><li>Dynamic credentials (OIDC to cloud)</li><li>Policy-as-code + shift-left scanning</li><li>Policy-driven cost controls</li><li>Automated publishing + pre-registry test gate</li></ul></div><div class="roadmap-phase pillar-lifecycle"><h3>Accelerate</h3><ul><li>AI Day 2: drift + provider upgrades</li><li>AI consumption, catalog, estate import</li></ul></div><div class="roadmap-phase pillar-operations"><h3>Scale</h3><ul><li>Org-wide self-service (SSO)</li><li>Stacks + developer-portal envs</li><li>Cloud CoE + estate dashboards</li></ul></div></div>
     <div class="outcome-row"><div class="outcome"><strong>Guardrails, dynamic credentials, and policy enforcement in place</strong><span>Foundation</span></div><div class="outcome"><strong>Golden modules and validated AI workflows live</strong><span>Enable</span></div><div class="outcome"><strong>AI consumer workflows driving self-service at scale</strong><span>Accelerate</span></div><div class="outcome"><strong>AI-driven Day 2 lifecycle with measurable ROI</strong><span>Scale</span></div></div>
     <p class="footnote">Each phase unlocks the next: guardrails enable self-service, self-service frees capacity, capacity drives adoption.</p>
   </div>
@@ -1148,10 +1148,10 @@
         <li>Codify variable sets in IaC</li>
       </ul></div>
       <div class="next-col layer-01"><h3>Phase 2–4 · Scale</h3><ul>
-        <li>Dynamic credentials (HCP Terraform → Azure)</li>
-        <li>TF policy + shift-left scanning</li>
-        <li>AI consumption / composition via PMR</li>
-        <li>Developer catalog + Stacks/Backstage</li>
+        <li>Dynamic credentials (IaC platform → cloud)</li>
+        <li>Policy-as-code + shift-left scanning</li>
+        <li>AI consumption / composition via the registry</li>
+        <li>Developer catalog + Stacks/developer portal</li>
         <li>Cloud CoE, estate visibility</li>
       </ul></div>
     </div>
@@ -1239,7 +1239,7 @@
 })();
 </script>
 <script>
-/* Model your time savings — faithful port of the IBM AdvArch TFAI producer module-authoring calculator */
+/* Model your time savings — module-authoring calculator */
 (function () {
   'use strict';
   if (!document.getElementById('in-queue')) return;

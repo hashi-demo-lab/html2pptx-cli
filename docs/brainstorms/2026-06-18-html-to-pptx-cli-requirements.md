@@ -5,7 +5,7 @@ topic: html-to-pptx-cli
 
 ## Summary
 
-A CLI that converts deck-shaped HTML to editable 16:9 PowerPoint. v1 is validated against the Pickles AI Readiness deck (27 slides, IBM Carbon styling, complex gradients and layouts). The converter supports all slide component types with higher fidelity than pptxgenjs. Text is always native and editable. Visual layers export as native OOXML when a per-layer visual diff confirms likeness to the browser reference; otherwise they fall back to high-resolution raster — text is never baked into images.
+A CLI that converts deck-shaped HTML to editable 16:9 PowerPoint. v1 is validated against the sample deck (27 slides, IBM Carbon styling, complex gradients and layouts). The converter supports all slide component types with higher fidelity than pptxgenjs. Text is always native and editable. Visual layers export as native OOXML when a per-layer visual diff confirms likeness to the browser reference; otherwise they fall back to high-resolution raster — text is never baked into images.
 
 ---
 
@@ -15,7 +15,7 @@ Teams author polished HTML slide decks (fixed 1280×720 stage, `.slide` sections
 
 - **pptxgenjs** cannot express CSS gradients, has weak shape fidelity, and produces layouts that diverge from browser-rendered HTML.
 - **Screenshot-only export** preserves likeness but makes text uneditable.
-- **Hybrid prototypes** (e.g. `export-pptx.mjs` in the Pickles project) prove text-over-background works but rasterize entire visual layers and depend on pptxgenjs limits.
+- **Hybrid prototypes** (e.g. `export-pptx.mjs` in the sample-deck project) prove text-over-background works but rasterize entire visual layers and depend on pptxgenjs limits.
 
 The gap is a purpose-built HTML→PPTX CLI that treats the browser as the likeness reference, keeps all text editable, and composes slides from native primitives where possible — falling back to pixel-perfect raster only for layers that cannot match.
 
@@ -33,7 +33,7 @@ The gap is a purpose-built HTML→PPTX CLI that treats the browser as the likene
 
 **Deck-convention input contract.** Input is HTML with a fixed `#stage` (1280×720) and `.slide` section elements — not arbitrary web pages. Slide boundaries are explicit in markup.
 
-**Pickles deck as validation fixture.** The external reference deck exercises all component types and gradient complexity. Automated visual diff against browser renders is the quality gate.
+**sample deck as validation fixture.** The external reference deck exercises all component types and gradient complexity. Automated visual diff against browser renders is the quality gate.
 
 **Static export for interactive slides.** Slides with JavaScript interactivity (e.g. calculator with range inputs) export at default state. No live controls in PPTX.
 
@@ -57,7 +57,7 @@ The gap is a purpose-built HTML→PPTX CLI that treats the browser as the likene
 
 **Visual fidelity — component coverage**
 
-- R9. The converter correctly renders all component types present in the Pickles validation deck (see Component Catalog below).
+- R9. The converter correctly renders all component types present in the sample-deck validation deck (see Component Catalog below).
 - R10. Linear gradients (single- and multi-stop, including IBM signature gradients) render with likeness indistinguishable from the browser reference under visual diff thresholds.
 - R11. Radial and multi-layer hero backgrounds (cosmic gradients, grid overlays) render with pixel-level likeness.
 - R12. Rounded cards (`border-radius` 8–16px) with solid fills and accent borders render correctly.
@@ -78,7 +78,7 @@ The gap is a purpose-built HTML→PPTX CLI that treats the browser as the likene
 
 **Quality bar**
 
-- R24. Output quality exceeds what pptxgenjs alone can produce on the Pickles deck — specifically for gradients, rounded shapes, table styling, and text positioning.
+- R24. Output quality exceeds what pptxgenjs alone can produce on the sample deck — specifically for gradients, rounded shapes, table styling, and text positioning.
 - R25. The CLI ships with an automated visual-diff harness usable in CI to validate exports against browser reference PNGs.
 
 **Packaging**
@@ -90,7 +90,7 @@ The gap is a purpose-built HTML→PPTX CLI that treats the browser as the likene
 
 ## Component Catalog
 
-Reference inventory from the Pickles AI Readiness deck — all must be supported in v1.
+Reference inventory from the sample deck — all must be supported in v1.
 
 | Component | Slides using it | Notes |
 |---|---|---|
@@ -145,37 +145,37 @@ Reference inventory from the Pickles AI Readiness deck — all must be supported
 
 - AE1. **Title slide hero gradient**
   - **Covers:** R10, R11, R20
-  - **Given:** Pickles slide 1 (hero with multi-layer cosmic gradient and IBM grad progress mark)
+  - **Given:** sample-deck slide 1 (hero with multi-layer cosmic gradient and IBM grad progress mark)
   - **When:** CLI converts the deck and visual diff runs
   - **Then:** Full-slide diff passes; hero gradient likeness matches browser reference; title text ("AI Readiness Assessment"), client name, and pillar labels are selectable and editable in PowerPoint.
 
 - AE2. **Radar chart slide**
   - **Covers:** R15, R7
-  - **Given:** Pickles slide 7 (SVG radar + pillar list)
+  - **Given:** sample-deck slide 7 (SVG radar + pillar list)
   - **When:** CLI converts the deck
   - **Then:** Radar chart visual matches browser reference; axis labels and pillar names/scores are editable text; chart polygons render with correct fill opacity and stroke styles.
 
 - AE3. **Timeline slide**
   - **Covers:** R10, R16, R20
-  - **Given:** Pickles slide 19 (gradient spine, nodes, connector stems, 4 phase cards)
+  - **Given:** sample-deck slide 19 (gradient spine, nodes, connector stems, 4 phase cards)
   - **When:** CLI converts the deck
   - **Then:** Timeline spine gradient renders correctly; node circles and card content are visually correct; all phase titles, spans, and bullet text are editable.
 
 - AE4. **Calculator slide at default state**
   - **Covers:** R19, R5
-  - **Given:** Pickles slide 22 with all range inputs at HTML default values
+  - **Given:** sample-deck slide 22 with all range inputs at HTML default values
   - **When:** CLI converts without user interaction
   - **Then:** Bar segments show correct colors and proportions for defaults; numeric output labels are editable text; no interactive controls in PPTX.
 
 - AE5. **Maturity matrix table**
   - **Covers:** R14, R7
-  - **Given:** Pickles slide 26 (wide matrix with highlighted cells and score column)
+  - **Given:** sample-deck slide 26 (wide matrix with highlighted cells and score column)
   - **When:** CLI converts the deck
   - **Then:** Table structure, header styling, and cell highlighting render correctly; all cell text is editable within PowerPoint table cells.
 
 - AE6. **Text never in raster**
   - **Covers:** R5, R6
-  - **Given:** Any slide in the Pickles deck
+  - **Given:** Any slide in the sample deck
   - **When:** User selects all text in PowerPoint and attempts to edit
   - **Then:** Every text string is editable without ungrouping images or breaking background layers.
 
@@ -183,7 +183,7 @@ Reference inventory from the Pickles AI Readiness deck — all must be supported
 
 ## Success Criteria
 
-- All 27 Pickles slides pass full-slide automated visual diff against browser reference renders at the configured threshold.
+- All 27 sample-deck slides pass full-slide automated visual diff against browser reference renders at the configured threshold.
 - Every acceptance example (AE1–AE6) passes manual verification in PowerPoint.
 - Side-by-side comparison with pptxgenjs-only export on the same deck shows visible quality improvement on gradient slides, rounded cards, and text positioning.
 - CI can run the visual-diff harness and produce a pass/fail artifact without manual intervention.
@@ -214,7 +214,7 @@ Reference inventory from the Pickles AI Readiness deck — all must be supported
 
 - A headless browser (Chromium-based) is available for layout measurement, reference rendering, and raster capture. The existing `export-pptx.mjs` prototype uses `agent-browser`; the CLI may use an equivalent.
 - IBM Plex Sans and IBM Plex Mono fonts are available during browser render. Font metrics in exported text may require embedding or diff threshold tolerance.
-- The Pickles validation deck lives at an external path (`pickles-ai-readiness/html/index.html`) and is copied or referenced for CI validation.
+- The sample-deck validation deck lives at an external path (`sample-deck-source/index.html`) and is copied or referenced for CI validation.
 - PowerPoint OOXML supports native linear and radial gradient fills on shapes even though pptxgenjs does not — the CLI is not limited to pptxgenjs capabilities.
 - CSS features with no PPTX equivalent (masks, repeating gradients, pseudo-elements) will always require raster fallback for those specific layers.
 - Deck HTML does not rely on network resources at export time (fonts may be preconnected but should be cached or bundled).
@@ -223,8 +223,8 @@ Reference inventory from the Pickles AI Readiness deck — all must be supported
 
 ## Sources / Research
 
-- Pickles validation deck: `pickles-ai-readiness/html/index.html` — 27 slides, IBM Carbon design system, 8 distinct gradient usages, inline SVG charts and icons.
-- Existing hybrid prototype: `pickles-ai-readiness/html/export-pptx.mjs` — layered text-over-background approach using agent-browser + pptxgenjs; proves the compositor model but is deck-specific and limited by pptxgenjs.
+- sample-deck validation deck: `sample-deck-source/index.html` — 27 slides, IBM Carbon design system, 8 distinct gradient usages, inline SVG charts and icons.
+- Existing hybrid prototype: `sample-deck-source/export-pptx.mjs` — layered text-over-background approach using agent-browser + pptxgenjs; proves the compositor model but is deck-specific and limited by pptxgenjs.
 - pptxgenjs limitations: no native gradient fills on shapes (confirmed by maintainer, issue #1397); community recommends gradient images as workaround; insufficient for this product's quality bar.
 - PowerPoint OOXML: native support for linear/radial gradient fills, rounded rectangles, tables, and grouped shapes — the gap is in mapping libraries, not the file format.
 

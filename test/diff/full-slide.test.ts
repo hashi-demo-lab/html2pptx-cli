@@ -12,10 +12,10 @@ import {
   formatReportSummary,
   reportToJson,
 } from '../../src/diff/report.js';
-import { countSlidesFromHtml, PICKLES_SLIDE_COUNT } from '../../src/browser/slide-nav.js';
+import { countSlidesFromHtml, SAMPLE_SLIDE_COUNT } from '../../src/browser/slide-nav.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const fixtureHtml = path.resolve(here, '../../fixtures/pickles/index.html');
+const fixtureHtml = path.resolve(here, '../../fixtures/sample-deck/index.html');
 
 function solidPng(width: number, height: number, r: number, g: number, b: number): Buffer {
   const png = new PNG({ width, height });
@@ -29,11 +29,11 @@ function solidPng(width: number, height: number, r: number, g: number, b: number
 }
 
 describe('full-slide diff helpers', () => {
-  it('parses slide names from Pickles fixture', () => {
+  it('parses slide names from sample deck fixture', () => {
     const html = fs.readFileSync(fixtureHtml, 'utf8');
     const names = parseSlideNamesFromHtml(html);
 
-    expect(names).toHaveLength(PICKLES_SLIDE_COUNT);
+    expect(names).toHaveLength(SAMPLE_SLIDE_COUNT);
     expect(names[0]).toBe('Title');
     expect(countSlidesFromHtml(html)).toBe(names.length);
   });

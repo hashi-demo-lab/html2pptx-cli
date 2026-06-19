@@ -2,7 +2,7 @@ import { buildSolidRoundRect } from '../../pptx/shapes.js';
 import { boundsFromPx } from '../../pptx/sp-tree.js';
 import type { MapperContext, MapperResult } from '../component-registry.js';
 
-/** Pickles pillar / status tag palette (IBM Carbon tokens). */
+/** Sample deck pillar / status tag palette (IBM Carbon tokens). */
 export const TAG_PALETTE: Record<string, { r: number; g: number; b: number }> = {
   'tag-error': { r: 255, g: 215, b: 217 },
   'tag-warning': { r: 253, g: 243, b: 196 },

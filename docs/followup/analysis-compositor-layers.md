@@ -1,4 +1,4 @@
-# Compositor / Visual Layer Analysis — Pickles Deck
+# Compositor / Visual Layer Analysis — sample deck
 
 **Date:** 2026-06-18
 **Branch:** `feat/html-to-pptx-cli`

@@ -10,7 +10,7 @@ export interface ParsedCssColor {
   alpha: number;
 }
 
-/** Parse rgb()/rgba() CSS color strings (Pickles export-pptx.mjs toHex/alpha pattern). */
+/** Parse rgb()/rgba() CSS color strings (sample deck export-pptx.mjs toHex/alpha pattern). */
 export function parseCssColor(color: string): ParsedCssColor {
   const raw = (color || '').trim();
   const hex = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);

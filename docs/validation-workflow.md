@@ -21,14 +21,14 @@ sudo apt install libreoffice ghostscript
 ```bash
 npm run build
 
-# Convert Pickles fixture
-html2pptx convert fixtures/pickles/index.html -o out.pptx
+# Convert sample-deck fixture
+html2pptx convert fixtures/sample-deck/index.html -o out.pptx
 
 # Full-slide visual diff (27 slides)
-html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts
+html2pptx diff fixtures/sample-deck/index.html out.pptx --keep diff-artifacts
 
 # Convert with inline check (exit 4 on diff failure, PPTX retained)
-html2pptx convert fixtures/pickles/index.html -o out.pptx --check --keep diff-artifacts
+html2pptx convert fixtures/sample-deck/index.html -o out.pptx --check --keep diff-artifacts
 ```
 
 ## Thresholds (KTD10 / KTD13)
@@ -48,7 +48,7 @@ Tune with `--threshold` on `convert --check` and `diff`.
 
 1. Diff harness unit tests
 2. Docker CI image build (`docker/Dockerfile.ci`)
-3. Pickles convert + full-slide diff gate (when convert succeeds)
+3. sample-deck convert + full-slide diff gate (when convert succeeds)
 
 Failed runs upload `diff-artifacts/` with per-slide browser, PPTX, and diff PNGs.
 

@@ -10,7 +10,7 @@ export interface ClipBounds {
 }
 
 export interface ScreenshotClipOptions {
-  /** CSS scale applied to #stage before clipping (Pickles SETUP pattern) */
+  /** CSS scale applied to #stage before clipping (sample deck SETUP pattern) */
   scale?: number;
 }
 

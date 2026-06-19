@@ -29,5 +29,5 @@ RUN npx playwright@${PLAYWRIGHT_VERSION} install --with-deps chromium
 COPY . .
 RUN npm run build
 
-# Default: run diff harness tests (full Pickles gate runs after convert in workflow).
+# Default: run diff harness tests (full sample-deck gate runs after convert in workflow).
 CMD ["npx", "vitest", "run", "test/diff/"]

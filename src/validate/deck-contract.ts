@@ -39,7 +39,7 @@ const DECK_ALLOWED_TAGS = [
   'section',
   'script',
   'button',
-  // Form controls the Pickles "Business Value" calculator depends on. The
+  // Form controls the sample deck's "Business Value" calculator depends on. The
   // calculator script bails on `if (!getElementById('in-queue')) return;`, so
   // stripping the range <input>s (and their <output> readouts) leaves every
   // .cbar bar at width 0 and every .cres result stuck at its " - " placeholder.
@@ -161,7 +161,7 @@ const DECK_ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   td: ['colspan', 'rowspan'],
 };
 
-/** Inline scripts required for deck navigation and the Pickles calculator slide. */
+/** Inline scripts required for deck navigation and the sample deck's calculator slide. */
 export function isAllowedDeckScript(content: string): boolean {
   const text = content.trim();
   if (!text) return false;

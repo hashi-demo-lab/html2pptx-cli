@@ -3,7 +3,7 @@ import { isAllowedDeckScript, sanitizeDeckHtml } from '../../src/validate/deck-c
 
 describe('sanitizeDeckHtml', () => {
   it('preserves the calculator range inputs and output readouts', () => {
-    // The Pickles "Business Value" calculator script bails on
+    // The sample deck's "Business Value" calculator script bails on
     // `if (!getElementById('in-queue')) return;`, so dropping these form
     // controls leaves every .cbar bar at width 0 and every .cres result at " - ".
     const html = `<section><label for="in-queue">Backlog wait <output id="out-queue">2 weeks</output></label><input type="range" id="in-queue" min="0" max="26" step="1" value="2"></section>`;
@@ -16,7 +16,7 @@ describe('sanitizeDeckHtml', () => {
 });
 
 describe('isAllowedDeckScript', () => {
-  it('allows Pickles calculator inline script', () => {
+  it('allows sample deck calculator inline script', () => {
     const calculator = `(function(){if(!document.getElementById('in-queue'))return;function render(){}})();`;
     expect(isAllowedDeckScript(calculator)).toBe(true);
   });

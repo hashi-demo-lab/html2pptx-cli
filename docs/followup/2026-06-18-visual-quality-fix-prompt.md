@@ -1,15 +1,15 @@
-# Visual Quality Fix Prompt — Pickles Deck
+# Visual Quality Fix Prompt — sample deck
 
 **Date:** 2026-06-18
 **Branch:** `feat/html-to-pptx-cli`
 **Baseline output:** `out.pptx` (~4.7 MB, post NoNamespace OPC fix, commit `8155ab4`)
-**Analysis inputs:** `analysis-visual-diff.md`, `analysis-text-fidelity.md`, `analysis-compositor-layers.md`, `analysis-pickles-slides.md`
+**Analysis inputs:** `analysis-visual-diff.md`, `analysis-text-fidelity.md`, `analysis-compositor-layers.md`, `analysis-sample-slides.md`
 
 ---
 
 ## 1. Context
 
-The HTML-to-PPTX CLI converts the vendored Pickles deck (`fixtures/pickles/index.html`, 27 slides) to editable 16:9 PowerPoint. The recent **NoNamespace.name serialization fix** (`8155ab4`) restored OPC validity — `out.pptx` opens in PowerPoint/LibreOffice without repair prompts, and `validateOutputPptx` passes.
+The HTML-to-PPTX CLI converts the vendored sample deck (`fixtures/sample-deck/index.html`, 27 slides) to editable 16:9 PowerPoint. The recent **NoNamespace.name serialization fix** (`8155ab4`) restored OPC validity — `out.pptx` opens in PowerPoint/LibreOffice without repair prompts, and `validateOutputPptx` passes.
 
 **Visual quality remains far below acceptance.** Full-slide diff at threshold 0.01 reports **1 / 27 slides passing** (only slide 22 “Thank You” at 0.675%). Worst offenders: slide 9 Quality Standards (8.866%), slide 16 Gap Inventory (7.945%), slide 25 Maturity Matrix (7.534%). AE1–AE6 manual checks are expected to fail on hero, timeline, matrix, and double-text cases.
 
@@ -39,7 +39,7 @@ This document synthesizes parallel analysis tracks into a **copy-paste agent pro
 | ID | Issue | Impact | Primary files |
 |----|-------|--------|---------------|
 | P1-1 | Box shadow: first shadow only, spread ignored; `--elev` 3-layer stack unmappable | R12/R13; cards slides 2–21 | `shadow.ts`, `css-utils.ts` |
-| P1-2 | ~10 Pickles pseudo patterns missing (stems, bullets, swatches) beyond hero pillars | R20; AE3, slide 20, calc | `content-inject.ts`, `decompose.ts`, `raster.ts` |
+| P1-2 | ~10 sample-deck pseudo patterns missing (stems, bullets, swatches) beyond hero pillars | R20; AE3, slide 20, calc | `content-inject.ts`, `decompose.ts`, `raster.ts` |
 | P1-3 | Hero multi-layer backgrounds — overlapping full-slide `complex` rasters | AE1 (3.68% diff) | `decompose.ts`, `raster.ts` |
 | P1-4 | Text alignment / anchor not mapped (`textAlign`, SVG `text-anchor`) | AE2 labels, matrix scores | `textbox.ts`, `sp-tree.ts`, `measure.ts` |
 | P1-5 | Font family / letter-spacing not exported (IBM Plex → Calibri drift) | R7 widespread | `measure.ts`, `textbox.ts`, `table.ts` |
@@ -109,7 +109,7 @@ flowchart TB
 ## 4. Fix prompt (copy-paste for agent)
 
 ```
-You are fixing visual quality for html2pptx-cli Pickles deck conversion on branch feat/html-to-pptx-cli.
+You are fixing visual quality for html2pptx-cli sample deck conversion on branch feat/html-to-pptx-cli.
 
 ## Goal
 Raise full-slide visual diff pass rate from 1/27 to ≥24/27 at threshold 0.01, while passing AE1–AE6 manual checks and validateOutputPptx on every convert.
@@ -120,7 +120,7 @@ Read first:
 - docs/followup/analysis-visual-diff.md
 - docs/followup/analysis-text-fidelity.md
 - docs/followup/analysis-compositor-layers.md
-- docs/followup/analysis-pickles-slides.md
+- docs/followup/analysis-sample-slides.md
 - docs/plans/2026-06-18-001-feat-html-to-pptx-cli-plan.md (R9–R20, AE1–AE6, KTD13–KTD14)
 
 ## Phase 1 — P0 compositor correctness (do first, commit incrementally)
@@ -222,11 +222,11 @@ Unit:
 - npm run test:unit (all existing + new decompose/raster/text/table tests)
 
 Integration:
-- npm run build && ./bin/html2pptx convert fixtures/pickles/index.html -o out.pptx
+- npm run build && ./bin/html2pptx convert fixtures/sample-deck/index.html -o out.pptx
 - validateOutputPptx passes (no NoNamespace=, opens via OpenXmlSdkTs)
 
 Visual diff:
-- ./bin/html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts --threshold 0.01
+- ./bin/html2pptx diff fixtures/sample-deck/index.html out.pptx --keep diff-artifacts --threshold 0.01
 - Target: ≥24/27 pass; slides 9, 16, 17, 25 must improve from ~8% to <1%
 
 Manual AE checks (PowerPoint):
@@ -279,9 +279,9 @@ If splitting across agents, use **non-overlapping file ownership** per phase:
 - [ ] `npm run typecheck` clean
 - [ ] `npm run test:unit` clean
 - [ ] `npm run build` succeeds
-- [ ] `./bin/html2pptx convert fixtures/pickles/index.html -o out.pptx` exits 0
+- [ ] `./bin/html2pptx convert fixtures/sample-deck/index.html -o out.pptx` exits 0
 - [ ] `validateOutputPptx(out.pptx)` — no `NoNamespace=`, valid OPC, reopen OK
-- [ ] `./bin/html2pptx diff fixtures/pickles/index.html out.pptx --threshold 0.01` — ≥24/27 pass
+- [ ] `./bin/html2pptx diff fixtures/sample-deck/index.html out.pptx --threshold 0.01` — ≥24/27 pass
 - [ ] Slides 1, 7, 9, 16, 17, 18, 21, 25 each `<1%` diff ratio (down from 2–9%)
 - [ ] Raster text-centroid alpha tests pass (slides 1, 7, 22) — no text in PNG layers
 
@@ -309,5 +309,5 @@ If splitting across agents, use **non-overlapping file ownership** per phase:
 | [analysis-visual-diff.md](./analysis-visual-diff.md) | Per-slide diff % and top 5 failure clusters |
 | [analysis-text-fidelity.md](./analysis-text-fidelity.md) | R5–R8, AE2/5/6 text path gaps |
 | [analysis-compositor-layers.md](./analysis-compositor-layers.md) | Native vs raster, pseudo, hybrid issues |
-| [analysis-pickles-slides.md](./analysis-pickles-slides.md) | 27-slide inventory and registry gaps |
+| [analysis-sample-slides.md](./analysis-sample-slides.md) | 27-slide inventory and registry gaps |
 | [Plan AE1–AE6](../plans/2026-06-18-001-feat-html-to-pptx-cli-plan.md) | Acceptance examples and requirements |

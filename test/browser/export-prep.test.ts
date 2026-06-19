@@ -17,13 +17,13 @@ import {
 import {
   countSlidesFromHtml,
   navigateToSlide,
-  PICKLES_SLIDE_COUNT,
+  SAMPLE_SLIDE_COUNT,
 } from '../../src/browser/slide-nav.js';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../../src/coords.js';
 import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const fixtureDir = path.resolve(here, '../../fixtures/pickles');
+const fixtureDir = path.resolve(here, '../../fixtures/sample-deck');
 const fixtureHtml = path.join(fixtureDir, 'index.html');
 const browserAvailable = await isBrowserAvailable();
 
@@ -32,14 +32,14 @@ function pngDimensions(buffer: Buffer): { width: number; height: number } {
   return { width: png.width, height: png.height };
 }
 
-describe.skipIf(!browserAvailable)('browser export prep (Pickles fixture)', () => {
+describe.skipIf(!browserAvailable)('browser export prep (sample deck fixture)', () => {
   let session: BrowserSession;
   let deckUrl: string;
 
   beforeAll(async () => {
     const html = fs.readFileSync(fixtureHtml, 'utf8');
     const slideCount = countSlidesFromHtml(html);
-    expect(slideCount).toBe(PICKLES_SLIDE_COUNT);
+    expect(slideCount).toBe(SAMPLE_SLIDE_COUNT);
 
     session = new BrowserSession();
     await session.launch();
@@ -102,7 +102,7 @@ describe.skipIf(!browserAvailable)('browser export prep (Pickles fixture)', () =
   it('navigates all 27 slides sequentially', async () => {
     const page = session.page;
 
-    for (let n = 1; n <= PICKLES_SLIDE_COUNT; n++) {
+    for (let n = 1; n <= SAMPLE_SLIDE_COUNT; n++) {
       await navigateToSlide(page, deckUrl, n);
       await prepareExportEnvironment(page);
 

@@ -71,7 +71,7 @@ const EMPTY_RESULT = (startId: number): MapperResult => ({
   nextShapeId: startId,
 });
 
-/** Pickles Component Catalog → mapper strategies (origin inventory). */
+/** Sample deck component catalog → mapper strategies (origin inventory). */
 export const COMPONENT_REGISTRY: RegistryEntry[] = [
   {
     id: 'data-table',

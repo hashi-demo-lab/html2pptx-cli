@@ -1,4 +1,4 @@
-# Text Fidelity Analysis — Pickles Deck
+# Text Fidelity Analysis — sample deck
 
 **Date:** 2026-06-18
 **Branch:** `feat/html-to-pptx-cli`
@@ -49,7 +49,7 @@ Text measurement and native textbox export are wired end-to-end. Structural R6 c
 
 **Symptom:** CSS `content:` text from `::before`/`::after` (timeline stems, ba-col bullet dots, rec-num labels) is invisible to `measureSlideText` unless rasterized.
 
-**Root cause:** KTD7 injector only handles `.hero-pillars::before` ("Assessed across"). Other Pickles patterns fall through to decorative raster without editable text equivalent.
+**Root cause:** KTD7 injector only handles `.hero-pillars::before` ("Assessed across"). Other sample-deck patterns fall through to decorative raster without editable text equivalent.
 
 **Files:**
 - `src/text/content-inject.ts` — `injectKnownContent`
@@ -151,6 +151,6 @@ Text measurement and native textbox export are wired end-to-end. Structural R6 c
 
 1. Table run partitioning + suppress duplicate freestanding cell text
 2. SVG/component raster text exclusion before capture
-3. Expand `content-inject.ts` for known Pickles `::before` patterns
+3. Expand `content-inject.ts` for known sample-deck `::before` patterns
 4. txBox bodyPr zero-inset calibration
 5. Font family mapping from computed styles

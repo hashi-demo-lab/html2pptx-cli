@@ -2,7 +2,7 @@
 
 Five parallel reviews of the current `html2pptx-cli` implementation, each combining codebase analysis with external tool/library research. This document consolidates actionable recommendations across architecture, browser rendering, PPTX generation, HTML/CSS parsing, and testing/DX.
 
-**Branch context:** `feat/html-to-pptx-cli` · Pickles fixture: 1/27 slides pass at 0.01 diff threshold.
+**Branch context:** `feat/html-to-pptx-cli` · sample-deck fixture: 1/27 slides pass at 0.01 diff threshold.
 
 ---
 
@@ -200,10 +200,10 @@ Phase 3: Export (unchanged)
 | Gap | Risk |
 |-----|------|
 | No unit/typecheck CI | Regressions merge without fast feedback |
-| Integration tests not in CI | Mapper regressions on real Pickles slides |
+| Integration tests not in CI | Mapper regressions on real sample-deck slides |
 | No performance regression tests | Slowdowns undetected |
 | No conversion cache | Repeated runs waste minutes |
-| Visual gate is red (1/27 pass) | CI Pickles gate likely fails today |
+| Visual gate is red (1/27 pass) | CI sample-deck gate likely fails today |
 
 ### Recommended tools
 

@@ -22,7 +22,7 @@ related:
 ## GOAL
 
 Raise the visual + structural quality of the html2pptx export of the vendored
-Pickles deck to **shippable, high-fidelity** output, measured by the Quality
+sample deck to **shippable, high-fidelity** output, measured by the Quality
 Rubric, and **keep going until diminishing returns across the entire rubric** —
 not just one slide. Optimize the rubric, never game it.
 
@@ -76,13 +76,13 @@ guard.
 ```bash
 npm run build
 # Convert with artifacts (layer-decision log for D4) :
-./bin/html2pptx convert fixtures/pickles/index.html -o out.pptx --keep convert-artifacts
+./bin/html2pptx convert fixtures/sample-deck/index.html -o out.pptx --keep convert-artifacts
 # G0 — auto-repair + delta: does PowerPoint have to repair this deck? (must be clean)
 node scripts/repair-delta.mjs out.pptx            # exit 0 = clean, 1 = repair-trigger findings
 # G1 — authoritative OOXML schema/semantics (Microsoft Open XML SDK; needs dotnet) :
 npm run validate:openxml -- out.pptx              # 0 errors
 # Full-slide diff (D1) :
-./bin/html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts --threshold 0.01
+./bin/html2pptx diff fixtures/sample-deck/index.html out.pptx --keep diff-artifacts --threshold 0.01
 # Aggregate the rubric (gates, D1 bands, Σ diff-ratio, pass_rate@0.5%) and
 # regression-check every slide's band + Σ diff-ratio against the last accepted run :
 node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts \
@@ -192,10 +192,10 @@ Emit:
 |---------|---------|
 | Build | `npm run build` |
 | Unit gate | `npm run typecheck && npm run test:unit` |
-| Convert (+layer log) | `./bin/html2pptx convert fixtures/pickles/index.html -o out.pptx --keep convert-artifacts` |
+| Convert (+layer log) | `./bin/html2pptx convert fixtures/sample-deck/index.html -o out.pptx --keep convert-artifacts` |
 | G0 repair-delta | `node scripts/repair-delta.mjs out.pptx` (exit 0 = clean; `--json` for findings) |
 | G1 MS validator | `npm run validate:openxml -- out.pptx` (needs dotnet) |
-| Diff / D1 | `./bin/html2pptx diff fixtures/pickles/index.html out.pptx --keep diff-artifacts --threshold 0.01` |
+| Diff / D1 | `./bin/html2pptx diff fixtures/sample-deck/index.html out.pptx --keep diff-artifacts --threshold 0.01` |
 | Score + guard | `node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts --manual quality/manual-scores.json --baseline quality/last-accepted.json` |
 | Advance baseline (on accept) | `node scripts/score-deck.mjs diff-artifacts/report.json convert-artifacts --manual quality/manual-scores.json --json > quality/last-accepted.json` |
 | Machine-readable diff | `diff-artifacts/report.json` (`slides[].diffPixelRatio`, `pass`, `passed`) |

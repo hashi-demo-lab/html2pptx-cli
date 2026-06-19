@@ -112,7 +112,7 @@ describe('component registry', () => {
     expect(result.nextShapeId).toBe(3);
   });
 
-  it('covers all Pickles catalog component families', () => {
+  it('covers all sample deck catalog component families', () => {
     const ids = new Set(COMPONENT_REGISTRY.map((e) => e.id));
     for (const expected of [
       'data-table',

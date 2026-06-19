@@ -7,14 +7,14 @@ import { prepareExportEnvironment } from '../../src/browser/export-prep.js';
 import {
   countSlidesFromHtml,
   navigateToSlide,
-  PICKLES_SLIDE_COUNT,
+  SAMPLE_SLIDE_COUNT,
 } from '../../src/browser/slide-nav.js';
 import { EXIT_CODES } from '../../src/cli/exit-codes.js';
 import { mapComponent, matchComponent, type ComponentSpec } from '../../src/compositor/component-registry.js';
 import { isBrowserAvailable } from '../support/browser-availability.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const fixtureDir = path.resolve(here, '../../fixtures/pickles');
+const fixtureDir = path.resolve(here, '../../fixtures/sample-deck');
 const fixtureHtml = path.join(fixtureDir, 'index.html');
 const browserAvailable = await isBrowserAvailable();
 
@@ -80,13 +80,13 @@ async function discoverComponents(session: BrowserSession): Promise<ComponentSpe
   });
 }
 
-describe.skipIf(!browserAvailable)('Pickles deck component integration', () => {
+describe.skipIf(!browserAvailable)('sample deck component integration', () => {
   let session: BrowserSession;
   let deckUrl: string;
 
   beforeAll(async () => {
     const html = fs.readFileSync(fixtureHtml, 'utf8');
-    expect(countSlidesFromHtml(html)).toBe(PICKLES_SLIDE_COUNT);
+    expect(countSlidesFromHtml(html)).toBe(SAMPLE_SLIDE_COUNT);
 
     session = new BrowserSession();
     await session.launch();
@@ -102,7 +102,7 @@ describe.skipIf(!browserAvailable)('Pickles deck component integration', () => {
   it('maps discovered components on every slide without throw', async () => {
     const slideResults: Array<{ slide: number; components: number; mapped: number }> = [];
 
-    for (let slide = 1; slide <= PICKLES_SLIDE_COUNT; slide += 1) {
+    for (let slide = 1; slide <= SAMPLE_SLIDE_COUNT; slide += 1) {
       await navigateToSlide(session.page, deckUrl, slide);
       const specs = await discoverComponents(session);
 
@@ -118,7 +118,7 @@ describe.skipIf(!browserAvailable)('Pickles deck component integration', () => {
       slideResults.push({ slide, components: specs.length, mapped });
     }
 
-    expect(slideResults).toHaveLength(PICKLES_SLIDE_COUNT);
+    expect(slideResults).toHaveLength(SAMPLE_SLIDE_COUNT);
     const totalMapped = slideResults.reduce((n, s) => n + s.mapped, 0);
     expect(totalMapped).toBeGreaterThan(0);
   });
@@ -128,7 +128,7 @@ describe.skipIf(!browserAvailable)('Pickles deck component integration', () => {
     { timeout: 1_800_000 },
     async () => {
       const { runConvertPipeline } = await import('../../src/convert/pipeline.js');
-      const outPath = path.join(fixtureDir, '..', '..', 'tmp-pickles-integration.pptx');
+      const outPath = path.join(fixtureDir, '..', '..', 'tmp-sample-integration.pptx');
       const code = await runConvertPipeline(fixtureHtml, {
         output: outPath,
         perLayerDiffTimeoutMs: 5_000,
