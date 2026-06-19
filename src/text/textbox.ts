@@ -1,6 +1,11 @@
 import { pxToFontSz } from '../coords.js';
 import { boundsFromPx, SpTreeBuilder, type TextBoxOptions } from '../pptx/sp-tree.js';
-import { MIN_TEXT_ALPHA, type MeasureResult, type TextRun } from './measure.js';
+import {
+  MIN_TEXT_ALPHA,
+  normalizeEmittedAlign,
+  type MeasureResult,
+  type TextRun,
+} from './measure.js';
 import { partitionTableRuns } from './table-text.js';
 
 export interface ParsedCssColor {
@@ -150,6 +155,38 @@ export function advanceCorrectionPx(run: TextRun): number {
   return ADVANCE_DRIFT_FACTOR * (run.w / glyphs);
 }
 
+/**
+ * The alignment to emit for a run, preferring the browser-painted alignment
+ * (`effectiveAlign`, derived from glyph-ink geometry in {@link measureSlideText})
+ * over the computed CSS `text-align`.
+ *
+ * The CSS `text-align` is `start`/`left` even when the browser centers (flexbox/
+ * grid) or right-aligns (numeric columns) the ink inside a wide box, so emitting
+ * it verbatim renders those runs left-aligned — the Check-A centering mismatches
+ * (table score numbers, flex-centered labels, badge text). We override ONLY on
+ * the same positive evidence the rubric flags: `effectiveAlign` is `center` or
+ * `right`, meaning {@link deriveEffectiveAlign} saw real slack (box wider than ink
+ * by > ALIGN_SLACK_PX) AND the ink sits centered (|inkCenter − boxCenter| <
+ * ALIGN_CENTER_TOL_PX) or hugs the right (trailing gap ≤ ALIGN_CENTER_TOL_PX).
+ *
+ * When `effectiveAlign` is `left` (no slack, or the ink fills/left-hugs its box)
+ * or absent (no ink geometry — e.g. SVG <text>), the computed `align` is kept
+ * untouched, so genuinely left-aligned runs and runs whose centered ink already
+ * fills the box (a centered title) are unchanged. The emitted box is the run's
+ * measured content box [x,w] — the same box the browser centers within — so
+ * re-centering places the ink where the browser paints it rather than moving it.
+ */
+export function resolveEmittedAlign(run: TextRun): string {
+  if (run.effectiveAlign === 'center' || run.effectiveAlign === 'right') {
+    // Only override when it actually differs from the emitted CSS alignment, so
+    // we never relabel a run that already agrees (keeps `name`/diff noise down).
+    if (normalizeEmittedAlign(run.align) !== run.effectiveAlign) {
+      return run.effectiveAlign;
+    }
+  }
+  return run.align;
+}
+
 export function textRunToOptions(run: TextRun): TextBoxOptions {
   const { r, g, b } = parseCssColor(run.color);
   const letterSpacingPx = (parseLetterSpacingPx(run.letterSpacing) ?? 0) + advanceCorrectionPx(run);
@@ -158,7 +195,7 @@ export function textRunToOptions(run: TextRun): TextBoxOptions {
     fontSizePx: run.size,
     color: { r, g, b },
     bold: parseInt(run.weight, 10) >= 600,
-    align: run.align,
+    align: resolveEmittedAlign(run),
     letterSpacingPx: letterSpacingPx !== 0 ? letterSpacingPx : undefined,
     typeface: firstFontFamily(run.fontFamily),
     name: run.tag ? `Text ${run.tag}` : undefined,

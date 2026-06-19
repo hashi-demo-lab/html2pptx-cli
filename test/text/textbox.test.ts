@@ -100,6 +100,50 @@ describe('textRunToOptions', () => {
     });
     expect(heading.wrap).toBe(false);
   });
+
+  it('emits align=center for a browser-centered run the CSS reports as left', () => {
+    // A flex-centered label: CSS text-align is left, but the ink (inkX..inkX+inkW)
+    // sits centered inside the wide box [x,w] with clear slack → effectiveAlign center.
+    const opts = textRunToOptions({
+      t: '4.2',
+      x: 100, y: 50, w: 80, h: 20, size: 14, weight: '600',
+      color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'output',
+      inkX: 130, inkW: 20, effectiveAlign: 'center',
+    });
+    expect(opts.align).toBe('center');
+  });
+
+  it('emits align=right for a right-hugging numeric run the CSS reports as left', () => {
+    // A score column digit the browser right-aligns: ink hugs the box's right edge.
+    const opts = textRunToOptions({
+      t: '92%',
+      x: 100, y: 50, w: 80, h: 20, size: 14, weight: '400',
+      color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'td',
+      inkX: 155, inkW: 25, effectiveAlign: 'right',
+    });
+    expect(opts.align).toBe('right');
+  });
+
+  it('leaves a genuinely left-aligned run untouched (no ink override)', () => {
+    const opts = textRunToOptions({
+      t: 'Body copy that fills its box',
+      x: 64, y: 200, w: 300, h: 20, size: 14, weight: '400',
+      color: 'rgb(22,22,22)', align: 'left', transform: 'none', tag: 'p',
+      inkX: 64, inkW: 298, effectiveAlign: 'left',
+    });
+    expect(opts.align).toBe('left');
+  });
+
+  it('does not relabel a run whose effective and emitted alignment already agree', () => {
+    // effectiveAlign center but CSS already center → keep the original align value.
+    const opts = textRunToOptions({
+      t: 'Centered title',
+      x: 0, y: 0, w: 200, h: 20, size: 16, weight: '600',
+      color: 'rgb(22,22,22)', align: 'center', transform: 'none', tag: 'h1',
+      inkX: 50, inkW: 100, effectiveAlign: 'center',
+    });
+    expect(opts.align).toBe('center');
+  });
 });
 
 describe('advanceCorrectionPx', () => {
