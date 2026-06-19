@@ -377,6 +377,83 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
   }, selectors);
 }
 
+/** A solid-colour legend marker box recovered for native emission. */
+export interface SwatchBox {
+  bounds: { x: number; y: number; w: number; h: number };
+  /** Computed background colour (rgb/rgba string). */
+  color: string;
+  radius: number;
+}
+
+/**
+ * Recover legend swatch boxes (`.swatch` colour markers) on the current slide.
+ *
+ * A `.radar-legend` (and similar legends) is measured as a single text block, so
+ * `applyTextExclusion` sets `visibility:hidden` on the whole legend before raster
+ * capture. Its child `.swatch` spans carry no text of their own — they are pure
+ * solid-colour boxes — but they inherit the legend's hidden visibility, so the
+ * generic decompose pass (which skips `visibility:hidden` elements) drops them and
+ * the coloured squares vanish from the output, leaving the legend labels running
+ * together. `getBoundingClientRect` still returns valid layout for hidden elements,
+ * so we capture each swatch's box + own background colour here and emit it as a
+ * native solid rect in assemble, independent of the legend's text-exclusion state.
+ */
+export async function discoverLegendSwatches(page: Page): Promise<SwatchBox[]> {
+  return page.evaluate(() => {
+    const slide = document.querySelector('.slide.current');
+    const stage = document.getElementById('stage');
+    if (!slide || !stage) return [] as Array<{
+      bounds: { x: number; y: number; w: number; h: number };
+      color: string;
+      radius: number;
+    }>;
+
+    const stageRect = stage.getBoundingClientRect();
+    const parseAlpha = (color: string): number => {
+      const m = color.match(/rgba?\(([^)]+)\)/);
+      if (!m) return 1;
+      const parts = m[1].split(',').map((v) => v.trim());
+      return parts.length >= 4 ? parseFloat(parts[3]) : 1;
+    };
+
+    const boxes: Array<{
+      bounds: { x: number; y: number; w: number; h: number };
+      color: string;
+      radius: number;
+    }> = [];
+
+    slide.querySelectorAll('.swatch').forEach((el) => {
+      const cs = getComputedStyle(el);
+      // Skip a swatch the author themselves hid (display:none); an inherited
+      // visibility:hidden from text exclusion is expected and is exactly why the
+      // box must be recovered here.
+      if (cs.display === 'none') return;
+      const bg = cs.backgroundColor;
+      if (!bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)' || parseAlpha(bg) < 0.05) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return;
+      const radius = Math.max(
+        parseFloat(cs.borderTopLeftRadius) || 0,
+        parseFloat(cs.borderTopRightRadius) || 0,
+        parseFloat(cs.borderBottomLeftRadius) || 0,
+        parseFloat(cs.borderBottomRightRadius) || 0,
+      );
+      boxes.push({
+        bounds: {
+          x: rect.left - stageRect.left,
+          y: rect.top - stageRect.top,
+          w: rect.width,
+          h: rect.height,
+        },
+        color: bg,
+        radius,
+      });
+    });
+
+    return boxes;
+  });
+}
+
 /** Selectors for component roots that matched the registry (used to skip generic decompose). */
 export function selectorsForSpecs(specs: ComponentSpec[]): string[] {
   const selectors = new Set<string>();
