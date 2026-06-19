@@ -77,7 +77,7 @@ export function parseLetterSpacingPx(letterSpacing: string | undefined): number 
   return Number.isFinite(px) && px !== 0 ? px : undefined;
 }
 
-function firstFontFamily(fontFamily: string | undefined): string | undefined {
+export function firstFontFamily(fontFamily: string | undefined): string | undefined {
   const first = fontFamily?.split(',')[0]?.trim();
   if (!first) return undefined;
   return first.replace(/^["']|["']$/g, '');

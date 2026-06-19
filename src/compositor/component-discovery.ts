@@ -206,6 +206,18 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
         weight: string;
         align: string;
         transform: string;
+        letterSpacing: number;
+        fontFamily: string;
+        padTop: number;
+        padLeft: number;
+        padRight: number;
+        lineHeight: number;
+        pill?: {
+          bounds: { x: number; y: number; w: number; h: number };
+          color: string;
+          fontSize: number;
+          letterSpacing: number;
+        };
       }> = [];
       const colWidths: number[] = [];
       const rowHeights: number[] = [];
@@ -217,6 +229,22 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
           const rect = cell.getBoundingClientRect();
           const cs = getComputedStyle(cell);
           colWidths[colIdx] = Math.max(colWidths[colIdx] ?? 0, rect.width);
+          // A `.tag` pill carries its own background (native roundRect) and a
+          // centered label whose colour differs from the cell. Capture the
+          // pill label's text box (via a Range over its glyphs, so the text
+          // box matches the U4 top-anchored model) + style so the label can be
+          // drawn inside the pill instead of top-left in the a:tbl cell.
+          const tag = cell.querySelector(':scope > .tag') as HTMLElement | null;
+          let tagRect: DOMRect | undefined;
+          if (tag) {
+            const range = document.createRange();
+            range.selectNodeContents(tag);
+            const rangeRect = range.getBoundingClientRect();
+            tagRect = rangeRect.width > 0 && rangeRect.height > 0
+              ? rangeRect
+              : tag.getBoundingClientRect();
+          }
+          const tagCs = tag ? getComputedStyle(tag) : undefined;
           cells.push({
             row: rowIdx,
             col: colIdx,
@@ -228,6 +256,22 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
             weight: cs.fontWeight,
             align: cs.textAlign,
             transform: cs.textTransform,
+            letterSpacing: parseFloat(cs.letterSpacing) || 0,
+            fontFamily: cs.fontFamily,
+            padTop: parseFloat(cs.paddingTop) || 0,
+            padLeft: parseFloat(cs.paddingLeft) || 0,
+            padRight: parseFloat(cs.paddingRight) || 0,
+            lineHeight: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2,
+            ...(tag && tagRect && tagCs
+              ? {
+                pill: {
+                  bounds: relBounds(tagRect),
+                  color: tagCs.color,
+                  fontSize: parseFloat(tagCs.fontSize),
+                  letterSpacing: parseFloat(tagCs.letterSpacing) || 0,
+                },
+              }
+              : {}),
           });
           colIdx += (cell as HTMLTableCellElement).colSpan || 1;
         });

@@ -177,6 +177,11 @@ async function processComponent(
     for (const shape of result.shapes) {
       builder.appendShape(shape);
     }
+    // Deferred text boxes (e.g. pill labels) flush in the text band so they
+    // paint above all component shapes, including their own backgrounds.
+    for (const tb of result.deferredTextBoxes ?? []) {
+      builder.appendTextBox(tb.bounds, tb.options);
+    }
     const decision: LayerDecision = {
       layerId,
       typeHint: 'solid-rect',
