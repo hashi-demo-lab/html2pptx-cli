@@ -280,10 +280,32 @@ export async function discoverComponents(page: Page): Promise<ComponentSpec[]> {
       return { rows: rows.length, cols, cells, colWidths, rowHeights };
     };
 
+    // Capture a simple filled-box descriptor (background, corner radius, shadow)
+    // so single-rect components like `.takeaway` can be drawn as a native
+    // roundRect instead of a resampled raster. Text inside stays native (it is
+    // measured + painted separately on top), so only the chrome is described.
+    const collectBox = (el: Element): {
+      fill: string;
+      radius: number;
+      boxShadow: string;
+    } => {
+      const cs = getComputedStyle(el);
+      const radius = Math.max(
+        parseFloat(cs.borderTopLeftRadius) || 0,
+        parseFloat(cs.borderTopRightRadius) || 0,
+        parseFloat(cs.borderBottomLeftRadius) || 0,
+        parseFloat(cs.borderBottomRightRadius) || 0,
+      );
+      return { fill: cs.backgroundColor, radius, boxShadow: cs.boxShadow };
+    };
+
     const collectMeta = (el: Element): Record<string, unknown> | undefined => {
       const meta: Record<string, unknown> = {};
       if (el.tagName === 'TABLE') {
         Object.assign(meta, collectTable(el));
+      }
+      if (el.matches('.takeaway')) {
+        meta.box = collectBox(el);
       }
       if (
         el.matches('.quad,.guard-grid,.score-row,.gap-map,.process-flow,.roadmap-grid,.stat-cols,.benefit-cols,.next-cols,.calc')

@@ -5,6 +5,7 @@ import { mapLayoutGrid } from './native-mappers/layout-grid.js';
 import { mapSvgComponent } from './native-mappers/svg.js';
 import { mapTableComponent } from './native-mappers/table.js';
 import { mapTagComponent } from './native-mappers/tags.js';
+import { mapTakeawayComponent } from './native-mappers/takeaway.js';
 import { mapTimelineComponent } from './native-mappers/timeline.js';
 
 /** How a matched component should be exported. */
@@ -193,7 +194,7 @@ export const COMPONENT_REGISTRY: RegistryEntry[] = [
     id: 'takeaway',
     classPattern: 'takeaway',
     strategy: 'hybrid',
-    mapper: mapLayoutGrid,
+    mapper: mapTakeawayComponent,
   },
   {
     id: 'split-summary',
