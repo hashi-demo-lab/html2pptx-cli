@@ -47,14 +47,25 @@ const slides = report.slides ?? [];
 const N = slides.length;
 
 // ---------- D1: visual fidelity ----------
-// Tightened bar (2026-06-19): cutoffs halved vs the original rubric so a 2-4%
-// diff no longer scores 2/5. Pass line is now 0.5%.
+// Widened ladder (2026-06-19): 11 bands (0-10 pts) instead of 6, so the 0-4%
+// range where the whole deck lives has fine resolution — a slide improving
+// 3.9%->2.1% now climbs several bands instead of scoring an identical 1/5. Steps
+// are 0.25% up to 1% and 0.5% from 1-4%, keeping "Broken" at >4% so that label's
+// meaning (and the regression guard's sensitivity to it) is unchanged. The
+// per-slide band is also the regression-guard unit, so finer bands = a tighter
+// guard that catches sub-band regressions the old wide bands hid.
+const D1_BAND_MAX = 10;
 function d1Band(ratio) {
-  if (ratio <= 0.0025) return { pts: 5, label: 'Excellent' };
-  if (ratio <= 0.005) return { pts: 4, label: 'Pass' };
-  if (ratio <= 0.01) return { pts: 3, label: 'Near' };
-  if (ratio <= 0.02) return { pts: 2, label: 'Drift' };
-  if (ratio <= 0.04) return { pts: 1, label: 'Poor' };
+  if (ratio <= 0.0025) return { pts: 10, label: 'Excellent' };
+  if (ratio <= 0.005) return { pts: 9, label: 'Pass' };
+  if (ratio <= 0.0075) return { pts: 8, label: 'Strong' };
+  if (ratio <= 0.01) return { pts: 7, label: 'Near' };
+  if (ratio <= 0.015) return { pts: 6, label: 'Close' };
+  if (ratio <= 0.02) return { pts: 5, label: 'Drift' };
+  if (ratio <= 0.025) return { pts: 4, label: 'Fair' };
+  if (ratio <= 0.03) return { pts: 3, label: 'Rough' };
+  if (ratio <= 0.035) return { pts: 2, label: 'Poor' };
+  if (ratio <= 0.04) return { pts: 1, label: 'Weak' };
   return { pts: 0, label: 'Broken' };
 }
 const PASS_RATIO = 0.005; // pass_rate@0.5%
@@ -64,7 +75,7 @@ const perSlide = slides.map((s) => {
   return { index: s.index, name: s.name, ratio, bandPts: band.pts, bandLabel: band.label };
 });
 const d1BandSum = perSlide.reduce((a, s) => a + s.bandPts, 0);
-const D1 = N ? (d1BandSum / (5 * N)) * 35 : 0;
+const D1 = N ? (d1BandSum / (D1_BAND_MAX * N)) * 35 : 0;
 // Continuous fine-grained gradient: total diff ratio across slides. Rewards
 // sub-band fidelity gains the coarse D1 bands miss (the accept tiebreaker).
 const sumRatio = perSlide.reduce((a, s) => a + s.ratio, 0);

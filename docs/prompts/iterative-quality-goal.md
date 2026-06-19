@@ -123,10 +123,12 @@ score the bands from the rubric.
 Accept the change **only if ALL hold** vs `LAST_ACCEPTED`:
 - **No slide's D1 band dropped** (no regressions, even on already-poor slides).
 - **Progress is shown:** either the band-based deck **score increased**, OR (when
-  bands tie under the tightened cutoffs) the **Σ diff-ratio strictly decreased**.
-  The tightened bands are coarse — a real fix can cut diff on many slides without
-  crossing a cutoff — so a lower Σ diff-ratio with no band regression *is* genuine
-  progress. A flat score **and** flat-or-worse Σ diff-ratio ⇒ revert.
+  bands tie) the **Σ diff-ratio strictly decreased**. D1 now uses an 11-band
+  ladder (0–10 pts; 0.25% steps to 1%, 0.5% steps from 1–4%, Broken >4%) so most
+  real fixes cross a cutoff and register in the score — but a sub-band fix can
+  still cut diff without crossing one, so a lower Σ diff-ratio with no band
+  regression *is* genuine progress. A flat score **and** flat-or-worse Σ
+  diff-ratio ⇒ revert.
 - **All hard gates still PASS** that were passing before (never trade an editable
   text run or valid OOXML for diff pixels).
 - `npm run typecheck && npm run test:unit` green.
