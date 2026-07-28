@@ -1,5 +1,5 @@
 import type { Page } from 'playwright';
-import { cropPng, scalePngNearest } from '../png/process.js';
+import { cropPng, scalePngNearest, pngWidth } from '../png/process.js';
 import { STAGE_HEIGHT_PX, STAGE_WIDTH_PX } from '../coords.js';
 
 export interface ClipBounds {
@@ -84,16 +84,36 @@ function normalizeClipBounds(bounds: ClipBounds): { x: number; y: number; width:
   return { x, y, width, height };
 }
 
-/** Crop (and optionally scale) a full-stage PNG without re-screenshotting. */
+/**
+ * Crop a full-stage PNG without re-screenshotting.
+ *
+ * The stage screenshot is captured at the context's deviceScaleFactor, so its
+ * pixel width can exceed the 1280 CSS-px stage. Clip bounds arrive in CSS px, so
+ * scale them by the ratio actually present in the buffer before cropping - the
+ * crop is then real device pixels, not an upscale.
+ *
+ * `options.scale` remains supported for callers that want MORE resolution than the
+ * capture already provides, but it is only applied to make up the shortfall:
+ * previously a 1x capture was blown up with nearest-neighbour, which produced a
+ * larger file with no extra detail and visibly blocky logos and diagrams.
+ */
 export async function clipStagePng(
   fullStage: Buffer,
   bounds: ClipBounds,
   options: ScreenshotClipOptions = {},
 ): Promise<Buffer> {
   const { x, y, width, height } = normalizeClipBounds(bounds);
-  const scale = options.scale ?? 1;
-  const cropped = await cropPng(fullStage, x, y, width, height);
-  return scale === 1 ? cropped : scalePngNearest(cropped, scale);
+  const requested = options.scale ?? 1;
+  const dpr = (await pngWidth(fullStage)) / STAGE_WIDTH_PX;
+  const cropped = await cropPng(
+    fullStage,
+    Math.round(x * dpr),
+    Math.round(y * dpr),
+    Math.max(1, Math.round(width * dpr)),
+    Math.max(1, Math.round(height * dpr)),
+  );
+  const shortfall = requested / dpr;
+  return shortfall > 1 ? scalePngNearest(cropped, Math.round(shortfall)) : cropped;
 }
 
 /**

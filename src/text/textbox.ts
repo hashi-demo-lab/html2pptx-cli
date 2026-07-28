@@ -231,6 +231,33 @@ export function resolveEmittedAlign(run: TextRun): string {
   return run.align;
 }
 
+/**
+ * Weight-specific face suffixes for weights the plain family name renders
+ * WRONG. Fonts ship light/medium cuts as separately named faces ("IBM Plex Sans
+ * Light", "Segoe UI Light"): emitting only the family for a 300-weight run makes
+ * PowerPoint substitute Regular, which is ~10-15% wider than the Light the
+ * browser measured — headings then overrun their boxes and the page edge.
+ * Weights ≥600 stay on the family + b="1" path (calibrated behaviour); a
+ * renderer without the named face falls back to the family, no worse than
+ * before.
+ */
+const WEIGHT_FACE_SUFFIX: ReadonlyArray<[number, string]> = [
+  [100, 'Thin'],
+  [200, 'ExtLt'],
+  [300, 'Light'],
+  [500, 'Medm'],
+];
+
+export function faceForWeight(family: string | undefined, weight: string): string | undefined {
+  if (!family) return family;
+  const w = parseInt(weight, 10);
+  if (!Number.isFinite(w)) return family;
+  for (const [value, suffix] of WEIGHT_FACE_SUFFIX) {
+    if (w === value) return `${family} ${suffix}`;
+  }
+  return family;
+}
+
 export function textRunToOptions(run: TextRun): TextBoxOptions {
   const { r, g, b } = parseCssColor(run.color);
   const letterSpacingPx = (parseLetterSpacingPx(run.letterSpacing) ?? 0) + advanceCorrectionPx(run);
@@ -241,19 +268,110 @@ export function textRunToOptions(run: TextRun): TextBoxOptions {
     bold: parseInt(run.weight, 10) >= 600,
     align: resolveEmittedAlign(run),
     letterSpacingPx: letterSpacingPx !== 0 ? letterSpacingPx : undefined,
-    typeface: firstFontFamily(run.fontFamily),
+    typeface: faceForWeight(firstFontFamily(run.fontFamily), run.weight),
     name: run.tag ? `Text ${run.tag}` : undefined,
     wrap: isMultilineRun(run),
   };
 }
 
-/** Map measured runs to deferred p:sp txBox entries on the slide builder. */
+/**
+ * Maximum horizontal gap (as a multiple of the larger font size) between two
+ * runs still considered fragments of the same visual line. Larger gaps are
+ * intentional layout (columns, stat rows) and must stay separate boxes.
+ */
+const SAME_LINE_MAX_GAP_EM = 0.75;
+/** Slight measured overlap tolerated between neighbouring fragments (px). */
+const SAME_LINE_OVERLAP_TOL_PX = 2;
+
+/**
+ * True when `b` continues the same visual line as `a` (a is the fragment to the
+ * left). Requires both to be single-line runs of the same flow (vertical boxes
+ * overlapping by most of the smaller height) sitting horizontally adjacent.
+ * SVG `<text>` labels are excluded: they are positioned glyphs inside a
+ * diagram, not fragments of a sentence.
+ */
+function continuesLine(a: TextRun, b: TextRun): boolean {
+  if (a.tag === 'text' || b.tag === 'text') return false;
+  if (isMultilineRun(a) || isMultilineRun(b)) return false;
+  const overlap = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  if (overlap < 0.6 * Math.min(a.h, b.h)) return false;
+  const gap = b.x - (a.x + a.w);
+  return gap >= -SAME_LINE_OVERLAP_TOL_PX && gap <= SAME_LINE_MAX_GAP_EM * Math.max(a.size, b.size);
+}
+
+/** Group exportable runs into visual lines: each group is left-to-right adjacent. */
+export function groupSameLineRuns(runs: TextRun[]): TextRun[][] {
+  const sorted = [...runs].sort((a, b) => (a.y - b.y) || (a.x - b.x));
+  const groups: TextRun[][] = [];
+  for (const run of sorted) {
+    const target = groups.find((g) => continuesLine(g[g.length - 1], run));
+    if (target) target.push(run);
+    else groups.push([run]);
+  }
+  return groups;
+}
+
+/** A fragment's spec inside a merged same-line paragraph. */
+function toRunSpec(run: TextRun, needsLeadingSpace: boolean) {
+  const { r, g, b } = parseCssColor(run.color);
+  const letterSpacingPx = (parseLetterSpacingPx(run.letterSpacing) ?? 0) + advanceCorrectionPx(run);
+  return {
+    text: (needsLeadingSpace ? ' ' : '') + formatTextRunContent(run),
+    fontSizePx: run.size,
+    color: { r, g, b },
+    bold: parseInt(run.weight, 10) >= 600,
+    letterSpacingPx: letterSpacingPx !== 0 ? letterSpacingPx : undefined,
+    typeface: faceForWeight(firstFontFamily(run.fontFamily), run.weight),
+  };
+}
+
+/**
+ * Map measured runs to deferred p:sp txBox entries on the slide builder.
+ *
+ * Same-line fragments (a bold lead-in and its sentence, a figure and its unit)
+ * are composed into ONE text box with multiple formatted runs. As separate
+ * wrap="none" boxes their rendered widths can exceed the measured widths (font
+ * substitution renders wider than the browser's cut), so the left box's glyphs
+ * overprint the right box's ("Four risks that compoundwithout…"). Sequential
+ * runs inside one paragraph cannot collide by construction.
+ */
 export function appendTextRuns(builder: SpTreeBuilder, result: MeasureResult): void {
   const { freestanding } = partitionTableRuns(result.runs);
-  for (const run of freestanding) {
-    if (!isExportableRun(run)) continue;
-    const y = run.y - verticalCorrectionPx(run);
-    builder.appendTextBox(boundsFromPx(run.x, y, run.w, run.h), textRunToOptions(run));
+  const exportable = freestanding.filter(isExportableRun);
+  for (const group of groupSameLineRuns(exportable)) {
+    if (group.length === 1) {
+      const run = group[0];
+      const y = run.y - verticalCorrectionPx(run);
+      builder.appendTextBox(boundsFromPx(run.x, y, run.w, run.h), textRunToOptions(run));
+      continue;
+    }
+    const first = group[0];
+    const x = Math.min(...group.map((r) => r.x));
+    const yTop = Math.min(...group.map((r) => r.y));
+    const w = Math.max(...group.map((r) => r.x + r.w)) - x;
+    const h = Math.max(...group.map((r) => r.y + r.h)) - yTop;
+    const runs = group.map((run, i) => {
+      // Preserve the visual word gap: if the measured boxes have daylight
+      // between them but neither side carries a boundary space, add one.
+      const prev = i > 0 ? group[i - 1] : undefined;
+      const gapPx = prev ? run.x - (prev.x + prev.w) : 0;
+      // Measurement collapses AND trims each fragment's text, so the space
+      // between "guardrails " and "<span>as policy</span>" survives only as the
+      // spaceAfter/spaceBefore flags (or, when the measured boxes have daylight,
+      // as the gap itself - the box width often already includes the trailing
+      // space's advance, making the gap read as zero).
+      const boundaryled = Boolean(prev && (prev.spaceAfter || run.spaceBefore));
+      return toRunSpec(run, Boolean(prev) && (boundaryled || gapPx > 0.15 * run.size));
+    });
+    const y = yTop - verticalCorrectionPx(first);
+    builder.appendTextBox(boundsFromPx(x, y, w, h), {
+      text: runs.map((r) => r.text).join(''),
+      fontSizePx: first.size,
+      align: 'left',
+      name: 'Text merged-line',
+      wrap: false,
+      runs,
+    });
   }
 }
 

@@ -18,7 +18,7 @@ import { mapComponent, matchComponent, type ComponentSpec, type MapperResult } f
 import { decomposeLayers } from './decompose.js';
 import type { Layer, LayerTypeHint } from './layer.js';
 import { tryLinearGradientMapper } from './native-mappers/linear-gradient.js';
-import { tryRoundedRectMapper } from './native-mappers/rounded-rect.js';
+import { tryAccentBarMapper, tryRoundedRectMapper } from './native-mappers/rounded-rect.js';
 import { applyOuterShadow } from './native-mappers/shadow.js';
 import { buildSliderShapes, collectSliders, type SliderGeom } from './native-mappers/slider.js';
 import { captureLayerRaster, captureLayerRasterAdaptive, hideComponentTextForRaster } from './raster.js';
@@ -43,7 +43,11 @@ export interface ConvertSlideOptions extends PerLayerDiffOptions {
   onLayerDecision?: (decision: LayerDecision) => void;
 }
 
-function tryBuildNativeFragment(layer: Layer, shapeId: number): XElement | null {
+function tryBuildNativeFragment(
+  layer: Layer,
+  shapeId: number,
+  allocateId?: () => number,
+): XElement[] | null {
   let shape: XElement | null = null;
 
   if (layer.typeHint === 'linear-gradient') {
@@ -58,7 +62,13 @@ function tryBuildNativeFragment(layer: Layer, shapeId: number): XElement | null 
     applyOuterShadow(shape, layer.styles.boxShadow);
   }
 
-  return shape;
+  const shapes = [shape];
+  if (allocateId && layer.styles.accentBorder) {
+    // Single-side accent border (callout left bar) paints above the fill.
+    const accent = tryAccentBarMapper(layer, allocateId());
+    if (accent) shapes.push(accent);
+  }
+  return shapes;
 }
 
 function reserveMapperIds(builder: SpTreeBuilder, shapeIdStart: number, result: MapperResult): void {
@@ -162,8 +172,8 @@ function swatchToLayer(swatch: SwatchBox, id: number): Layer {
 function emitLegendSwatches(builder: SpTreeBuilder, swatches: SwatchBox[]): void {
   for (const swatch of swatches) {
     const shapeId = builder.getIdAllocator().allocate();
-    const shape = tryBuildNativeFragment(swatchToLayer(swatch, shapeId), shapeId);
-    if (shape) builder.appendShape(shape);
+    const shapes = tryBuildNativeFragment(swatchToLayer(swatch, shapeId), shapeId);
+    for (const shape of shapes ?? []) builder.appendShape(shape);
   }
 }
 
@@ -350,7 +360,7 @@ export async function convertSlide(
     }
 
     const shapeId = builder.getIdAllocator().allocate();
-    const fragment = tryBuildNativeFragment(layer, shapeId);
+    const fragment = tryBuildNativeFragment(layer, shapeId, () => builder.getIdAllocator().allocate());
 
     if (!fragment) {
       const decision: LayerDecision = {
@@ -386,7 +396,7 @@ export async function convertSlide(
       };
       decisions.push(decision);
       options.onLayerDecision?.(decision);
-      builder.appendShape(fragment);
+      for (const shape of fragment) builder.appendShape(shape);
       continue;
     }
 

@@ -8,6 +8,16 @@ import { getSpTree, putSpTree } from './slide.js';
 import { rgbToHex } from './shapes.js';
 import type { EmuBounds, RgbColor } from './shapes.js';
 
+/** One formatted fragment of a multi-run paragraph (see TextBoxOptions.runs). */
+export interface TextRunSpec {
+  text: string;
+  fontSizePx?: number;
+  color?: RgbColor;
+  bold?: boolean;
+  letterSpacingPx?: number;
+  typeface?: string;
+}
+
 export interface TextBoxOptions {
   text: string;
   fontSizePx?: number;
@@ -18,6 +28,16 @@ export interface TextBoxOptions {
   letterSpacingPx?: number;
   typeface?: string;
   name?: string;
+  /**
+   * When set, the paragraph is emitted as this sequence of individually
+   * formatted <a:r> runs and `text`/run-level options above are ignored for
+   * content. Used to compose same-line inline fragments (a bold lead-in and the
+   * sentence that follows it) into ONE box: as separate wrap="none" boxes their
+   * rendered widths can exceed the measured widths (font substitution), making
+   * neighbouring boxes overprint each other. In a single paragraph PowerPoint
+   * lays the runs sequentially, so glyphs can never collide.
+   */
+  runs?: TextRunSpec[];
   /**
    * Wrap text to the box width (a:bodyPr@wrap="square") instead of letting it
    * overflow on a single line (the default "none"). Set for measured runs whose
@@ -149,18 +169,41 @@ function buildTextBox(shapeId: number, bounds: EmuBounds, options: TextBoxOption
       : options.align === 'justify'
         ? 'just'
         : undefined;
+  const runElement = (spec: TextRunSpec): XElement => {
+    const rSz = pxToFontSz(spec.fontSizePx ?? options.fontSizePx ?? 16);
+    const rColor = spec.color ?? color;
+    const attrs = [
+      new XAttribute('lang', 'en-US'),
+      new XAttribute('sz', String(rSz)),
+      new XAttribute('dirty', '0'),
+    ];
+    if (spec.bold) attrs.push(new XAttribute('b', '1'));
+    if (spec.letterSpacingPx) {
+      attrs.push(new XAttribute('spc', String(Math.round(spec.letterSpacingPx * 75))));
+    }
+    const children = [
+      new XElement(A.solidFill, new XElement(A.srgbClr, new XAttribute(NoNamespace.val, rgbToHex(rColor)))),
+      ...(spec.typeface ? [new XElement(A.latin, new XAttribute(NoNamespace.typeface, spec.typeface))] : []),
+    ];
+    return new XElement(A.r, new XElement(A.rPr, ...attrs, ...children), new XElement(A.t, spec.text));
+  };
+
   const paragraphChildren: XElement[] = [];
   if (align) {
     paragraphChildren.push(new XElement(A.pPr, new XAttribute('algn', align)));
   }
-  paragraphChildren.push(
-    new XElement(
-      A.r,
-      new XElement(A.rPr, ...rPrAttrs, ...rPrChildren),
-      new XElement(A.t, options.text),
-    ),
-    new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')),
-  );
+  if (options.runs && options.runs.length > 0) {
+    paragraphChildren.push(...options.runs.map(runElement));
+  } else {
+    paragraphChildren.push(
+      new XElement(
+        A.r,
+        new XElement(A.rPr, ...rPrAttrs, ...rPrChildren),
+        new XElement(A.t, options.text),
+      ),
+    );
+  }
+  paragraphChildren.push(new XElement(A.endParaRPr, new XAttribute('lang', 'en-US')));
 
   return new XElement(
     P.sp,

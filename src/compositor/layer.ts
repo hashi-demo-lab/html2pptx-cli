@@ -12,6 +12,18 @@ export type LayerTypeHint = 'linear-gradient' | 'solid-rect' | 'shadow' | 'compl
 export interface LayerStyles {
   backgroundColor: string;
   backgroundImage: string;
+  /** Uniform border, when the element has one: width in px + CSS colour. */
+  borderWidthPx?: number;
+  borderColor?: string;
+  /**
+   * Single-side accent border (e.g. a callout's `border-left: 3px solid blue`
+   * with the other sides none). Emitted as a thin native bar over the fill.
+   */
+  accentBorder?: {
+    side: 'top' | 'right' | 'bottom' | 'left';
+    widthPx: number;
+    color: string;
+  };
   borderTopLeftRadius: string;
   borderTopRightRadius: string;
   borderBottomLeftRadius: string;

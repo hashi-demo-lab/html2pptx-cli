@@ -51,7 +51,12 @@ export class BrowserSession {
       });
       this.context = await this.browser.newContext({
         viewport: { width: STAGE_WIDTH_PX, height: STAGE_HEIGHT_PX },
-        deviceScaleFactor: 1,
+        // Rasters (logos, diagrams, backgrounds) land on a 13.333in slide, so a 1x
+        // capture is roughly 96 DPI and reads as soft or blocky beside the native
+        // text next to it. Capture at 3x (~260 DPI). This is a REAL high-DPI
+        // render, unlike the previous nearest-neighbour upscale of a 1x crop,
+        // which added file size without adding detail.
+        deviceScaleFactor: 3,
         serviceWorkers: 'block',
       });
       this._page = await this.context.newPage();

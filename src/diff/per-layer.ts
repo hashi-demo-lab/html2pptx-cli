@@ -54,6 +54,40 @@ export interface PerLayerDiffResult {
   timedOut?: boolean;
 }
 
+/**
+ * Bring the browser reference and native candidate crops to the same pixel
+ * dimensions before comparison. The reference is cropped out of the stage
+ * screenshot at the context's deviceScaleFactor (real device pixels), while the
+ * native candidate is rendered by LibreOffice at 1x stage resolution, so the
+ * same CSS-px bounds yield different pixel sizes. Without this every native
+ * candidate hits the dimension-mismatch branch (diffPixelRatio 1) and falls
+ * back to raster. Downscale whichever crop is larger to the smaller's size.
+ */
+export async function normalizeCropSizes(
+  reference: Buffer,
+  candidate: Buffer,
+): Promise<{ reference: Buffer; candidate: Buffer }> {
+  const [refMeta, candMeta] = await Promise.all([
+    sharp(reference).metadata(),
+    sharp(candidate).metadata(),
+  ]);
+  const refW = refMeta.width ?? 0;
+  const refH = refMeta.height ?? 0;
+  const candW = candMeta.width ?? 0;
+  const candH = candMeta.height ?? 0;
+  if (refW === candW && refH === candH) return { reference, candidate };
+
+  const width = Math.min(refW, candW);
+  const height = Math.min(refH, candH);
+  if (width <= 0 || height <= 0) return { reference, candidate };
+
+  const resize = (buf: Buffer) => sharp(buf).resize(width, height, { fit: 'fill' }).png().toBuffer();
+  return {
+    reference: refW === width && refH === height ? reference : await resize(reference),
+    candidate: candW === width && candH === height ? candidate : await resize(candidate),
+  };
+}
+
 export function compareLayerImages(
   reference: Buffer,
   candidate: Buffer,
@@ -230,7 +264,9 @@ export async function diffNativeFragment(
     const browserCrop = captureOutcome.value!;
 
     const compareOutcome = await withTimeout(
-      Promise.resolve(compareLayerImages(browserCrop, nativeCrop, options)),
+      normalizeCropSizes(browserCrop, nativeCrop).then(
+        ({ reference, candidate }) => compareLayerImages(reference, candidate, options),
+      ),
       remainingMs(),
     );
     if (compareOutcome.timedOut) return timedOutLayerResult();

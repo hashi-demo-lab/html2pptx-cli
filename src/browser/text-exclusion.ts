@@ -15,11 +15,22 @@ export interface ClipBounds {
  */
 export async function applyTextExclusion(page: Page, _result?: MeasureResult): Promise<void> {
   await page.evaluate((injectedClass) => {
+    // Hide the GLYPHS, not the element. `visibility: hidden` also hides the
+    // element's own background, border and shadow - and a card whose text is its
+    // only child IS a measured text element, so hiding it erased the card from the
+    // raster entirely (white box, native candidate then diffed 100% and fell back
+    // to that same white raster). Transparent ink removes the glyphs while the box
+    // keeps painting. Elements with no visual box of their own are unaffected.
+    const hideInk = (el: HTMLElement): void => {
+      el.style.setProperty('color', 'transparent', 'important');
+      el.style.setProperty('text-shadow', 'none', 'important');
+      el.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
+    };
     document.querySelectorAll('[data-html2pptx-measured]').forEach((el) => {
-      (el as HTMLElement).style.visibility = 'hidden';
+      hideInk(el as HTMLElement);
     });
     document.querySelectorAll(`.${injectedClass}`).forEach((el) => {
-      (el as HTMLElement).style.visibility = 'hidden';
+      hideInk(el as HTMLElement);
     });
     document.querySelectorAll('text[data-html2pptx-measured]').forEach((el) => {
       (el as SVGTextElement).style.visibility = 'hidden';
@@ -30,11 +41,17 @@ export async function applyTextExclusion(page: Page, _result?: MeasureResult): P
 /** Restore measured / injected text visibility after a temporary exclusion bypass. */
 export async function revertTextExclusion(page: Page): Promise<void> {
   await page.evaluate((injectedClass) => {
+    const showInk = (el: HTMLElement): void => {
+      el.style.removeProperty('color');
+      el.style.removeProperty('text-shadow');
+      el.style.removeProperty('-webkit-text-fill-color');
+      el.style.visibility = '';
+    };
     document.querySelectorAll('[data-html2pptx-measured]').forEach((el) => {
-      (el as HTMLElement).style.visibility = '';
+      showInk(el as HTMLElement);
     });
     document.querySelectorAll(`.${injectedClass}`).forEach((el) => {
-      (el as HTMLElement).style.visibility = '';
+      showInk(el as HTMLElement);
     });
     document.querySelectorAll('text[data-html2pptx-measured]').forEach((el) => {
       (el as SVGTextElement).style.visibility = '';
@@ -144,12 +161,22 @@ export async function clipHasVisibleContent(
   );
 }
 
-/** Whether measured / injected text nodes are hidden (layout preserved). */
+/** Whether measured / injected text ink is suppressed (layout and box preserved). */
 export async function isTextExcluded(page: Page): Promise<boolean> {
   return page.evaluate((injectedClass) => {
+    const inkHidden = (el: Element): boolean => {
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden') return true;
+      // Exclusion now zeroes the ink rather than hiding the element, so the box
+      // (card fill, border, shadow) still paints - check the glyph colour.
+      const m = /rgba?\(([^)]+)\)/.exec(cs.webkitTextFillColor || cs.color);
+      if (!m) return false;
+      const parts = m[1].split(',').map((v) => parseFloat(v.trim()));
+      return parts.length >= 4 && parts[3] < 0.05;
+    };
     const nodes = Array.from(document.querySelectorAll('[data-html2pptx-measured]'))
       .concat(Array.from(document.querySelectorAll(`.${injectedClass}`)));
     if (nodes.length === 0) return true;
-    return nodes.every((el) => getComputedStyle(el).visibility === 'hidden');
+    return nodes.every(inkHidden);
   }, INJECTED_CONTENT_CLASS);
 }

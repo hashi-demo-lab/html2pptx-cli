@@ -49,6 +49,11 @@ const DECK_ALLOWED_TAGS = [
   'input',
   'output',
   'label',
+  // sanitize-html's defaults omit <img>, so every image was being stripped before
+  // it reached the compositor - including data: URIs, which docs/input-contract.md
+  // explicitly promises are embedded. That silently emptied ppt/media/ for every
+  // deck. allowedSchemesByTag already restricts img to file: and data:.
+  'img',
   'svg',
   'path',
   'g',

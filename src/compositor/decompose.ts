@@ -104,9 +104,56 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
         return null;
       }
 
+      // A card drawn as "white fill + 1px grey border" loses all definition when
+      // only the fill is emitted - the border IS the card. Capture a uniform
+      // border so the shape can carry an a:ln stroke.
+      const bw = parseFloat(cs.borderTopWidth) || 0;
+      const uniformBorder =
+        bw > 0 &&
+        cs.borderTopStyle !== 'none' &&
+        cs.borderTopWidth === cs.borderRightWidth &&
+        cs.borderTopWidth === cs.borderBottomWidth &&
+        cs.borderTopWidth === cs.borderLeftWidth &&
+        cs.borderTopColor === cs.borderRightColor &&
+        cs.borderTopColor === cs.borderBottomColor &&
+        cs.borderTopColor === cs.borderLeftColor;
+
+      // A single-side accent border (callout pattern: `border-left: 3px solid
+      // blue`, other sides none) is a deliberate visual element - capture it so
+      // the native mapper can paint it as a thin bar instead of dropping it.
+      const sides = [
+        { side: 'top' as const, width: parseFloat(cs.borderTopWidth) || 0, style: cs.borderTopStyle, color: cs.borderTopColor },
+        { side: 'right' as const, width: parseFloat(cs.borderRightWidth) || 0, style: cs.borderRightStyle, color: cs.borderRightColor },
+        { side: 'bottom' as const, width: parseFloat(cs.borderBottomWidth) || 0, style: cs.borderBottomStyle, color: cs.borderBottomColor },
+        { side: 'left' as const, width: parseFloat(cs.borderLeftWidth) || 0, style: cs.borderLeftStyle, color: cs.borderLeftColor },
+      ];
+      const visibleSides = sides.filter(
+        (s) => s.width > 0 && s.style !== 'none' && !isTransparentColor(s.color),
+      );
+      // Two shapes of accent border, both deliberate design:
+      //  - one visible side only  ("border-left: 3px solid blue", rest none)
+      //  - a thin outline PLUS one thicker, brighter edge  ("border: 1px solid
+      //    line; border-left: 4px solid accent") - the standard callout. The
+      //    second case has four visible sides, so a "single visible side" test
+      //    misses it and the bar that defines the component disappears.
+      const thickest = visibleSides.reduce(
+        (a, b) => (b.width > a.width ? b : a),
+        visibleSides[0] ?? { width: 0, side: 'left' as const, color: '', style: 'none' },
+      );
+      const others = visibleSides.filter((s) => s !== thickest);
+      const standsOut =
+        visibleSides.length > 0 &&
+        thickest.width > 0 &&
+        (others.length === 0 || others.every((s) => thickest.width > s.width + 0.5));
+      const accentBorder = standsOut && !(uniformBorder && others.length > 0)
+        ? { side: thickest.side, widthPx: thickest.width, color: thickest.color }
+        : undefined;
+
       return {
         backgroundColor: cs.backgroundColor,
         backgroundImage: cs.backgroundImage,
+        ...(uniformBorder ? { borderWidthPx: bw, borderColor: cs.borderTopColor } : {}),
+        ...(accentBorder ? { accentBorder } : {}),
         borderTopLeftRadius: cs.borderTopLeftRadius,
         borderTopRightRadius: cs.borderTopRightRadius,
         borderBottomLeftRadius: cs.borderBottomLeftRadius,
@@ -272,8 +319,28 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
       });
     };
 
+    /** Elements whose content is intrinsic rather than CSS-painted. */
+    const REPLACED_TAGS = new Set(['img', 'svg', 'canvas', 'video', 'picture']);
+
     const considerElement = (el: Element): void => {
       if (isInsideComponent(el)) return;
+
+      // Replaced elements paint INTRINSIC content (a bitmap, a vector document, a
+      // canvas surface) rather than a CSS background, so they satisfy neither
+      // hasVisualFill nor hasVisualShadow and would never be emitted as a layer at
+      // all. The effect is that every diagram and image outside the component
+      // catalog silently vanishes from the export: `<img>` appearing in
+      // DIAGRAM_TAGS downstream never helps, because no layer is ever created for
+      // the raster stage to classify. Emit them as raster candidates —
+      // classifyType() returns 'complex' for them (no fill), which routes to
+      // raster — and do not descend, since their children are not CSS-painted.
+      // Catalog components (e.g. `svg.radar`) return above via isInsideComponent,
+      // so their existing mapper path is unchanged.
+      if (REPLACED_TAGS.has(el.localName)) {
+        const replacedStyles = readStyles(el);
+        if (replacedStyles) emitLayer(el, replacedStyles);
+        return;
+      }
 
       // A leaf-text element (a badge, pill, or callout bar whose only child is its
       // own text) is rendered by the text stage as glyphs on a transparent box —
@@ -290,6 +357,27 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
           classifyType(leafStyles) !== 'complex'
         ) {
           emitLayer(el, leafStyles);
+        }
+        // A leaf's decorative pseudo-elements are NOT its text content: bullet
+        // markers on <li>, the accent square before a kicker, the rule above a
+        // column heading, legend colour swatches. Returning without emitting them
+        // dropped every one of those from the export, leaving bullet lists with no
+        // bullets and legends with no colour keys. Emit them as their own layers.
+        for (const pseudo of ['::before', '::after'] as const) {
+          // ignoreExclusionHiding: the text stage sets visibility:hidden on every
+          // measured text element, and a pseudo inherits it - without this the
+          // marker reads as hidden and no layer is emitted.
+          const pseudoStyles = readStyles(el, pseudo, { ignoreExclusionHiding: true });
+          if (!pseudoStyles) continue;
+          if (!hasVisualFill(pseudoStyles) && !hasVisualShadow(pseudoStyles)) continue;
+          // Only absolutely-positioned pseudos have a derivable box: pseudoBounds
+          // reads left/top/width/height, which are `auto` for an in-flow or flex
+          // marker. Emitting those anyway falls back to the PARENT's rect, painting
+          // the marker across its own text (the rule before a column heading).
+          // Absolute markers (list bullets, accent squares) resolve exactly.
+          const pseudoPosition = getComputedStyle(el, pseudo).position;
+          if (pseudoPosition !== 'absolute' && pseudoPosition !== 'fixed') continue;
+          emitLayer(el, pseudoStyles, pseudo);
         }
         return;
       }

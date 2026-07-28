@@ -266,10 +266,17 @@ describe.skipIf(!browserAvailable)('captureLayerRasterAdaptive', () => {
       iconOnly: true,
     })).rejects.toThrow(/no visible pixels/i);
 
-    const labelVisibility = await page.evaluate(() =>
-      getComputedStyle(document.querySelector('.label')!).visibility,
-    );
-    expect(labelVisibility).toBe('hidden');
+    // Text exclusion suppresses the glyph ink rather than hiding the element, so
+    // that a card whose text is its only child keeps painting its own background
+    // and border into the raster. The behaviour under test is unchanged: measured
+    // text must not become visible again on an icon-only retry.
+    const labelInk = await page.evaluate(() => {
+      const cs = getComputedStyle(document.querySelector('.label')!);
+      return { visibility: cs.visibility, fill: cs.webkitTextFillColor || cs.color };
+    });
+    expect(
+      labelInk.visibility === 'hidden' || /rgba\(.*,\s*0\s*\)/.test(labelInk.fill),
+    ).toBe(true);
   });
 
   it('hides SVG text ink without shifting the rasterized geometry', async () => {

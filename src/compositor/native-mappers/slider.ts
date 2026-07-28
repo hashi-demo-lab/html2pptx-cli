@@ -16,6 +16,20 @@ export interface SliderGeom {
   bounds: { x: number; y: number; w: number; h: number };
   /** (value - min) / (max - min), clamped to [0,1]. */
   frac: number;
+  /**
+   * Painted geometry read from ::-webkit-slider-runnable-track / -thumb.
+   *
+   * The control's own box is NOT the rail: a deck may give the input a 16px
+   * height for a comfortable hit target while painting a 4px track inside it.
+   * Assuming otherwise renders the rail 4x too thick, as a fat blue bar. Thumbs
+   * are likewise not always circles - a Carbon-style deck paints a square one.
+   */
+  trackH?: number;
+  trackColor?: string;
+  fillColor?: string;
+  thumbW?: number;
+  thumbH?: number;
+  thumbRadiusPx?: number;
 }
 
 /**
@@ -34,6 +48,14 @@ const TRACK_GREY: RgbColor = { r: 239, g: 239, b: 239 }; // #EFEFEF
  */
 const THUMB_DIAMETER_PX = 14;
 
+/** Parse an rgb()/rgba() string into an RgbColor, falling back to the accent. */
+function parseRgb(css: string): RgbColor {
+  const m = /rgba?\(([^)]+)\)/.exec(css);
+  if (!m) return ACCENT;
+  const p = m[1].split(',').map((v) => parseFloat(v.trim()));
+  return { r: Math.round(p[0] ?? 0), g: Math.round(p[1] ?? 0), b: Math.round(p[2] ?? 0) };
+}
+
 /**
  * Collect every `input[type=range]` on the current slide with its measured rail
  * geometry and value fraction. `<label>` is allow-listed by the deck contract, so
@@ -41,7 +63,16 @@ const THUMB_DIAMETER_PX = 14;
  */
 export async function collectSliders(page: Page): Promise<SliderGeom[]> {
   return page.evaluate(() => {
-    type Geom = { bounds: { x: number; y: number; w: number; h: number }; frac: number };
+    type Geom = {
+      bounds: { x: number; y: number; w: number; h: number };
+      frac: number;
+      trackH?: number;
+      trackColor?: string;
+      fillColor?: string;
+      thumbW?: number;
+      thumbH?: number;
+      thumbRadiusPx?: number;
+    };
     const slide = document.querySelector('.slide.current');
     const stage = document.getElementById('stage');
     if (!slide || !stage) return [] as Geom[];
@@ -64,7 +95,22 @@ export async function collectSliders(page: Page): Promise<SliderGeom[]> {
 
       // <label> is allow-listed (deck-contract), so the .cfield rows aren't
       // collapsed and the input rect already sits where the browser paints it.
+      const track = getComputedStyle(el, '::-webkit-slider-runnable-track');
+      const thumb = getComputedStyle(el, '::-webkit-slider-thumb');
+      const num = (v: string): number | undefined => {
+        const n = parseFloat(v);
+        return Number.isFinite(n) && n > 0 ? n : undefined;
+      };
+      const solid = (v: string): string | undefined =>
+        v && v !== 'transparent' && !/rgba\([^)]*,\s*0\s*\)/.test(v) ? v : undefined;
+
       out.push({
+        trackH: num(track.height),
+        trackColor: solid(track.backgroundColor),
+        fillColor: solid(thumb.backgroundColor),
+        thumbW: num(thumb.width),
+        thumbH: num(thumb.height),
+        thumbRadiusPx: parseFloat(thumb.borderTopLeftRadius) || 0,
         bounds: {
           x: rect.left - stageRect.left,
           y: rect.top - stageRect.top,
@@ -128,37 +174,34 @@ function buildThumbEllipse(shapeId: number, pxX: number, pxY: number, diameter: 
  * them here from the measured rail geometry restores the column.
  */
 export function buildSliderShapes(sliders: SliderGeom[], allocate: () => number): XElement[] {
-  const radius = THUMB_DIAMETER_PX / 2;
   const shapes: XElement[] = [];
   for (const slider of sliders) {
     const { bounds, frac } = slider;
-    const railH = bounds.h; // ~4px (the input element's own height)
-    const railY = bounds.y;
-    // The thumb travels within [x+r, x+w-r] so it stays inside the track — at
-    // frac 0 its centre is inset by one radius, not flush with the rail start.
-    // Matching that inset keeps the extreme-value thumbs aligned with the browser.
-    const travel = Math.max(0, bounds.w - 2 * radius);
-    const thumbCx = bounds.x + radius + frac * travel;
-    const thumbCy = bounds.y + bounds.h / 2;
+    // Paint the measured track, centred in the control box - not the control box
+    // itself, which is usually taller than the rail it paints.
+    const railH = Math.max(1, slider.trackH ?? bounds.h);
+    const railY = bounds.y + (bounds.h - railH) / 2;
+    const trackFill = slider.trackColor ? parseRgb(slider.trackColor) : TRACK_GREY;
+    const accentFill = slider.fillColor ? parseRgb(slider.fillColor) : ACCENT;
+    const thumbW = slider.thumbW ?? THUMB_DIAMETER_PX;
+    const thumbH = slider.thumbH ?? THUMB_DIAMETER_PX;
+    const travel = Math.max(0, bounds.w - thumbW);
+    const thumbX = bounds.x + frac * travel;
+    const thumbCx = thumbX + thumbW / 2;
+    const thumbY = bounds.y + (bounds.h - thumbH) / 2;
     const fillW = Math.max(0, thumbCx - bounds.x);
 
-    // Grey unfilled track underneath (full width).
-    shapes.push(buildRailRect(allocate(), bounds.x, railY, bounds.w, railH, TRACK_GREY, 'Slider track'));
-    // Blue accent fill from the start up to the thumb.
+    shapes.push(buildRailRect(allocate(), bounds.x, railY, bounds.w, railH, trackFill, 'Slider track'));
     if (fillW > 0) {
-      shapes.push(buildRailRect(allocate(), bounds.x, railY, fillW, railH, ACCENT, 'Slider fill'));
+      shapes.push(buildRailRect(allocate(), bounds.x, railY, fillW, railH, accentFill, 'Slider fill'));
     }
-    // Blue circular thumb centred on the value position.
-    shapes.push(
-      buildThumbEllipse(
-        allocate(),
-        thumbCx - THUMB_DIAMETER_PX / 2,
-        thumbCy - THUMB_DIAMETER_PX / 2,
-        THUMB_DIAMETER_PX,
-        ACCENT,
-        'Slider thumb',
-      ),
-    );
+    // A square-ish thumb with no border-radius is a rect, not an ellipse.
+    const radius = slider.thumbRadiusPx ?? THUMB_DIAMETER_PX / 2;
+    if (radius >= Math.min(thumbW, thumbH) / 2 - 0.5) {
+      shapes.push(buildThumbEllipse(allocate(), thumbX, thumbY, Math.min(thumbW, thumbH), accentFill, 'Slider thumb'));
+    } else {
+      shapes.push(buildRailRect(allocate(), thumbX, thumbY, thumbW, thumbH, accentFill, 'Slider thumb'));
+    }
   }
   return shapes;
 }

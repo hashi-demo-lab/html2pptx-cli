@@ -11,6 +11,13 @@ export async function cropPng(
   return sharp(src).extract({ left: x, top: y, width, height }).png().toBuffer();
 }
 
+/** Pixel width of a PNG buffer (used to derive the capture's device pixel ratio). */
+export async function pngWidth(src: Buffer): Promise<number> {
+  const meta = await sharp(src).metadata();
+  if (!meta.width) throw new Error('Cannot read PNG width: missing dimensions');
+  return meta.width;
+}
+
 /** Nearest-neighbor upscale matching legacy pngjs capture scaling. */
 export async function scalePngNearest(src: Buffer, scale: number): Promise<Buffer> {
   const meta = await sharp(src).metadata();

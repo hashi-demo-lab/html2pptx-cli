@@ -5,6 +5,33 @@ import { parseCssColor } from '../../text/textbox.js';
 import type { Layer } from '../layer.js';
 import { borderRadiusToCornerAdj, maxBorderRadiusPx } from './css-utils.js';
 
+/**
+ * Build the thin bar for a single-side accent border (callout pattern:
+ * `border-left: 3px solid blue`). The bar covers the border strip of the
+ * element's border-box, painted above the fill shape.
+ */
+export function tryAccentBarMapper(layer: Layer, shapeId: number): XElement | null {
+  const accent = layer.styles.accentBorder;
+  if (!accent) return null;
+
+  const { r, g, b, alpha } = parseCssColor(accent.color);
+  if (alpha < 0.05) return null;
+
+  const { x, y, width, height } = layer.bounds;
+  const w = accent.widthPx;
+  const strip =
+    accent.side === 'left' ? { x, y, width: w, height }
+    : accent.side === 'right' ? { x: x + width - w, y, width: w, height }
+    : accent.side === 'top' ? { x, y, width, height: w }
+    : { x, y: y + height - w, width, height: w };
+
+  return buildSolidRoundRect(shapeId, boundsFromPx(strip.x, strip.y, strip.width, strip.height), { r, g, b }, {
+    name: `Layer ${layer.id} accent`,
+    cornerAdj: 0,
+    fillAlpha: alpha < 1 ? alpha : undefined,
+  });
+}
+
 /** Build a native solid-fill roundRect from a decomposed layer, or null if unmappable. */
 export function tryRoundedRectMapper(layer: Layer, shapeId: number): XElement | null {
   if (layer.typeHint !== 'solid-rect') return null;
@@ -19,9 +46,21 @@ export function tryRoundedRectMapper(layer: Layer, shapeId: number): XElement | 
   const cornerAdj = borderRadiusToCornerAdj(maxBorderRadiusPx(layer.styles), width, height);
   const bounds = boundsFromPx(x, y, width, height);
 
+  const border = layer.styles.borderWidthPx && layer.styles.borderColor
+    ? parseCssColor(layer.styles.borderColor)
+    : null;
+
   return buildSolidRoundRect(shapeId, bounds, { r, g, b }, {
     name: `Layer ${layer.id}`,
-    cornerAdj: cornerAdj > 0 ? cornerAdj : undefined,
+    // Pass 0 through: omitting it means "use the preset default", not "square".
+    cornerAdj,
     fillAlpha: alpha < 1 ? alpha : undefined,
+    stroke: border && border.alpha >= 0.05
+      ? {
+        color: { r: border.r, g: border.g, b: border.b },
+        widthPx: layer.styles.borderWidthPx as number,
+        alpha: border.alpha < 1 ? border.alpha : undefined,
+      }
+      : undefined,
   });
 }

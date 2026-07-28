@@ -52,6 +52,16 @@ export const IBM_PLEX_FONT_FACES: readonly FontFaceSpec[] = [
     bold: 'IBMPlexSans-SemiBold.ttf',
   },
   {
+    // Weight-300 runs are emitted against the NAMED light face, so it has to be
+    // embedded under that name too. Without this the file travels with only
+    // Regular/SemiBold and the renderer substitutes whatever "Light" the host
+    // has - which is a true static Light and reads as a hairline next to the
+    // variable font Chrome used, making every 300-weight heading look wrong.
+    typeface: 'IBM Plex Sans Light',
+    regular: 'IBMPlexSans-Light.ttf',
+    bold: 'IBMPlexSans-SemiBold.ttf',
+  },
+  {
     typeface: 'IBM Plex Mono',
     regular: 'IBMPlexMono-Regular.ttf',
   },

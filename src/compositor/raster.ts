@@ -77,6 +77,9 @@ export function pngHasVisibleContent(
   return false;
 }
 
+/** Layers whose content is intrinsic (not CSS-painted); see the in-context capture note. */
+const REPLACED_LAYER_TAGS = new Set(['img', 'svg', 'canvas', 'video', 'picture']);
+
 async function screenshotLayer(
   page: Page,
   layer: Layer,
@@ -91,6 +94,17 @@ async function screenshotLayer(
   };
   const targetSelector = layer.sourceSelector;
   if (!targetSelector) {
+    return screenshotClip(page, clipBounds, { scale }, stageCapture);
+  }
+
+  // Replaced elements (img/svg/canvas) are captured IN CONTEXT, not in isolation.
+  // The stage-clip screenshot carries no alpha channel, so isolating a
+  // transparent image (a white SVG logo on a dark cover) photographs it on the
+  // white page and embeds a solid white rectangle. Capturing in context bakes
+  // the backdrop pixels into the PNG instead - visually identical to the slide,
+  // and the native fill painted beneath is the same colour, so the double-paint
+  // is invisible. Text is already hidden by the text-exclusion pass.
+  if (REPLACED_LAYER_TAGS.has(layer.tagName ?? '')) {
     return screenshotClip(page, clipBounds, { scale }, stageCapture);
   }
 

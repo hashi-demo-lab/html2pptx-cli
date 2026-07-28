@@ -1,5 +1,5 @@
 import { A, NoNamespace, P, XAttribute, XElement } from 'openxmlsdkts';
-import { cssAngleToLinAng } from '../coords.js';
+import { cssAngleToLinAng, pxToEmu } from '../coords.js';
 import { XML_ATTR_NAME } from './xml-attrs.js';
 
 export interface EmuBounds {
@@ -60,6 +60,18 @@ export function graphicFrameXfrm(bounds: EmuBounds): XElement {
 }
 
 function roundRectGeom(cornerAdj?: number): XElement {
+  // A roundRect with NO adj inherits PowerPoint's preset default of 16667
+  // (~16.7% of the short side) - a heavy curve. Square-cornered cards therefore
+  // rendered with dramatically rounded corners, which only became visible once
+  // shapes started carrying a border. An explicit 0 is not the same as omitting
+  // the value, so callers must be able to say "no rounding" and be believed.
+  if (cornerAdj === 0) {
+    return new XElement(
+      A.prstGeom,
+      new XAttribute(NoNamespace.prst, 'rect'),
+      new XElement(A.avLst),
+    );
+  }
   const geom = new XElement(A.prstGeom, new XAttribute(NoNamespace.prst, 'roundRect'), new XElement(A.avLst));
   if (cornerAdj !== undefined) {
     geom.element(A.avLst)!.add(new XElement(A.gd, new XAttribute(XML_ATTR_NAME, 'adj'), new XAttribute('fmla', `val ${cornerAdj}`)));
@@ -72,7 +84,13 @@ export function buildSolidRoundRect(
   shapeId: number,
   bounds: EmuBounds,
   fill: RgbColor,
-  options?: { name?: string; cornerAdj?: number; fillAlpha?: number },
+  options?: {
+    name?: string;
+    cornerAdj?: number;
+    fillAlpha?: number;
+    /** Uniform CSS border -> a:ln stroke. Omitted shapes stay unstroked. */
+    stroke?: { color: RgbColor; widthPx: number; alpha?: number };
+  },
 ): XElement {
   return new XElement(
     P.sp,
@@ -91,6 +109,13 @@ export function buildSolidRoundRect(
       xfrm(bounds),
       roundRectGeom(options?.cornerAdj),
       new XElement(A.solidFill, srgbClr(fill, options?.fillAlpha)),
+      ...(options?.stroke
+        ? [new XElement(
+            A.ln,
+            new XAttribute('w', String(Math.max(1, Math.round(pxToEmu(options.stroke.widthPx))))),
+            new XElement(A.solidFill, srgbClr(options.stroke.color, options.stroke.alpha)),
+          )]
+        : []),
     ),
   );
 }

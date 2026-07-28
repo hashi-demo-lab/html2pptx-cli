@@ -21,6 +21,14 @@ export interface TextRun {
   letterSpacing?: string;
   fontFamily?: string;
   tag?: string;
+  /**
+   * The element's raw text began/ended with whitespace before measurement
+   * collapsed and trimmed it. Boundary spaces between inline fragments live in
+   * exactly that trimmed whitespace ("guardrails " + <span>"as policy"</span>),
+   * so without these flags a same-line merge butt-joins the fragments.
+   */
+  spaceBefore?: boolean;
+  spaceAfter?: boolean;
   /** Maps to data-html2pptx-measured on the source DOM element */
   idx?: number;
   /**
@@ -203,6 +211,7 @@ export async function measureSlideText(
         t: string; x: number; y: number; w: number; h: number;
         size: number; weight: string; color: string; align: string; transform: string;
         letterSpacing?: string; fontFamily?: string; tag?: string; idx?: number;
+        spaceBefore?: boolean; spaceAfter?: boolean;
         inkX?: number; inkW?: number; effectiveAlign?: 'left' | 'center' | 'right';
       }> = [];
       let runIdx = 0;
@@ -315,6 +324,23 @@ export async function measureSlideText(
         }
         const useLineSpans = spans.length > 1;
 
+        // Computed font-size is PRE-transform while getBoundingClientRect is
+        // POST-transform. Under a scaled stage (reveal-style decks apply a
+        // uniform scale to .slides) that mismatch renders every run 1/scale too
+        // large inside a correctly scaled box - text overruns boxes and the page
+        // edge deck-wide. Derive the accumulated visual scale from the ratio of
+        // the transformed box to the layout box and apply it to the font metrics.
+        const layoutW = (el as HTMLElement).offsetWidth;
+        const elVisualRect = el.getBoundingClientRect();
+        const visualScale = layoutW > 0 ? elVisualRect.width / layoutW : 1;
+        const scaledLetterSpacing = (() => {
+          if (!cs.letterSpacing || cs.letterSpacing === 'normal' || visualScale === 1) {
+            return cs.letterSpacing;
+          }
+          const px = parseFloat(cs.letterSpacing);
+          return Number.isFinite(px) ? `${px * visualScale}px` : cs.letterSpacing;
+        })();
+
         const emit = (
           t: string,
           x: number,
@@ -330,12 +356,12 @@ export async function measureSlideText(
             y,
             w,
             h,
-            size: parseFloat(cs.fontSize),
+            size: parseFloat(cs.fontSize) * visualScale,
             weight: cs.fontWeight,
             color,
             align,
             transform: cs.textTransform,
-            letterSpacing: cs.letterSpacing,
+            letterSpacing: scaledLetterSpacing,
             fontFamily: cs.fontFamily,
             tag: el.localName,
             idx: runIdx,
@@ -349,6 +375,7 @@ export async function measureSlideText(
         };
 
         if (useLineSpans) {
+          const firstRunIdx = runs.length;
           for (const span of spans) {
             // A wrapped line's own char-rect union IS its ink; deriving align
             // against its own box yields 'left' (ink == box), which is correct —
@@ -362,15 +389,60 @@ export async function measureSlideText(
               { left: span.rect.left, right: span.rect.left + span.rect.width },
             );
           }
+          // Boundary whitespace lives on the ELEMENT, but a wrapped element is
+          // emitted as one run per line. Carry the leading space to the first line
+          // and the trailing space to the last, otherwise a fragment that wraps
+          // (most body copy) butt-joins to the inline element before it -
+          // "compound:without mature IaC foundations".
+          const raw = el.textContent ?? '';
+          const first = runs[firstRunIdx];
+          const last = runs[runs.length - 1];
+          if (first) first.spaceBefore = /^\s/.test(raw);
+          if (last) last.spaceAfter = /\s$/.test(raw);
         } else {
+          const raw = el.textContent ?? '';
+          // Emit the CONTENT box, not the border box. Text is drawn at the box's
+          // left edge (lIns=0), so a run boxed on the border box paints its glyphs
+          // where the padding starts - i.e. shifted left by padding-left. On list
+          // items (padding-left carries the bullet) the text lands directly on top
+          // of its own marker; anywhere padding is used for indent, the text is
+          // pulled out of alignment. Padding/border come from computed style in
+          // layout px, while rect is post-transform, so scale them to match.
+          const padL = (parseFloat(cs.paddingLeft) || 0) * visualScale;
+          const padR = (parseFloat(cs.paddingRight) || 0) * visualScale;
+          const padT = (parseFloat(cs.paddingTop) || 0) * visualScale;
+          const padB = (parseFloat(cs.paddingBottom) || 0) * visualScale;
+          const brdL = (parseFloat(cs.borderLeftWidth) || 0) * visualScale;
+          const brdR = (parseFloat(cs.borderRightWidth) || 0) * visualScale;
+          const brdT = (parseFloat(cs.borderTopWidth) || 0) * visualScale;
+          const brdB = (parseFloat(cs.borderBottomWidth) || 0) * visualScale;
+          // Prefer the GLYPH INK box for horizontal placement. The content box is
+          // still wrong whenever something offsets the text inside it: a flex
+          // container whose ::before marker is the first flex item starts its
+          // content at the marker, so a box anchored there prints the text on top
+          // of its own bullet (the kicker "* ENTERPRISE ..." reading "*NTERPRISE").
+          // Range rects say where the glyphs actually are, which is what we want to
+          // reproduce. Fall back to the content box when there is no ink geometry.
+          const ink = inkBoxForElement(el);
+          const contentX = rect.left - sr.left + brdL + padL;
+          const contentW = Math.max(1, rect.width - brdL - brdR - padL - padR);
+          const inkX = ink ? ink.left - sr.left : undefined;
+          const inkW = ink ? ink.right - ink.left : undefined;
+          const useInk = inkX !== undefined && inkW !== undefined && inkW > 0
+            && inkX >= contentX - 1;
           emit(
-            el.textContent?.replace(/\s+/g, ' ').trim() ?? '',
-            rect.left - sr.left,
-            rect.top - sr.top,
-            rect.width,
-            rect.height,
-            inkBoxForElement(el),
+            raw.replace(/\s+/g, ' ').trim(),
+            useInk ? (inkX as number) : contentX,
+            rect.top - sr.top + brdT + padT,
+            useInk ? Math.max(1, inkW as number) : contentW,
+            Math.max(1, rect.height - brdT - brdB - padT - padB),
+            ink,
           );
+          const last = runs[runs.length - 1];
+          if (last) {
+            last.spaceBefore = /^\s/.test(raw);
+            last.spaceAfter = /\s$/.test(raw);
+          }
         }
       };
 
