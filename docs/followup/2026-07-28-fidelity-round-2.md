@@ -147,6 +147,40 @@ Recommended additions to `diff`, in value order:
 
 ---
 
+## Round 3 additions
+
+### 13. Per-layer diff gate was structurally disabled by the 3x capture
+Raising `deviceScaleFactor` to 3 made the browser reference crop three times the size of the
+native candidate (LibreOffice renders the throwaway comparison slide at 1x). `compareLayerImages`
+hit its dimension-mismatch branch and returned `diffPixelRatio` **exactly 1** for every native
+candidate, so no pixels were ever compared and every solid-rect layer fell back to raster -
+silently losing native, editable output across all nine decks.
+
+`normalizeCropSizes()` now downscales the larger crop before pixelmatch. Slide-2 layer decisions
+go from every card rastered at ratio 1 to all nine native at ratio 0.
+
+**Worth internalising:** a diff of *exactly* 1.0 repeated across every layer is a sentinel, not a
+measurement. It was visible in `--keep` output and read as "the candidates are wrong".
+
+### 14. Images were re-screenshotted instead of embedded
+A backdrop repeated across 94 slides produced 94 separate multi-megabyte media parts, because each
+capture yields slightly different bytes and `addImagePart`'s content dedupe therefore never fires.
+`readOriginalImageBytes()` embeds the source bytes for `data:` and local `file:` images directly.
+
+Measured: 7.0MB -> 3.7MB on one deck, 60MB -> 28MB across the set, **with capture still at 3x**.
+This is a quality increase, not a trade - the embedded image is the original rather than a
+screenshot of it. Do not lower the capture scale to control size.
+
+### 15. Whitespace normalisation destroyed code-block line breaks (caller-side)
+The adapter wraps bare text nodes in spans to survive the drop-bare-text defect, normalising
+boundary whitespace as it goes. Inside `<pre>`, that whitespace IS the newlines: six lines of
+shell config collapsed onto two that then ran off the slide. Skipping `<pre>` entirely is not the
+fix either - the bare text (variable names, `=`) then hits the original defect and disappears.
+Preformatted text must be wrapped **verbatim**.
+
+Both failure modes were caught only by rendering. The automated checker flagged the right slide
+for the wrong reason: it saw boxes past the page edge, not the collapsed lines that caused them.
+
 ## Still open
 
 - **Slider native mapper** — see 12. Currently worked around by rasterising the control.
