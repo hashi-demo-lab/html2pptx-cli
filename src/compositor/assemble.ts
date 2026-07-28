@@ -21,7 +21,7 @@ import { tryLinearGradientMapper } from './native-mappers/linear-gradient.js';
 import { tryAccentBarMapper, tryRoundedRectMapper } from './native-mappers/rounded-rect.js';
 import { applyOuterShadow } from './native-mappers/shadow.js';
 import { buildSliderShapes, collectSliders, type SliderGeom } from './native-mappers/slider.js';
-import { captureLayerRaster, captureLayerRasterAdaptive, hideComponentTextForRaster } from './raster.js';
+import { captureLayerRaster, captureLayerRasterAdaptive, hideComponentTextForRaster, readOriginalImageBytes } from './raster.js';
 import { boundsFromPx, type SpTreeBuilder } from '../pptx/sp-tree.js';
 import { diffNativeFragment, type PerLayerDiffOptions } from '../diff/per-layer.js';
 import { getLogger } from '../logging/logger.js';
@@ -354,7 +354,8 @@ export async function convertSlide(
       };
       decisions.push(decision);
       options.onLayerDecision?.(decision);
-      const png = await captureLayerRaster(page, layer, measureResult, captureOptions);
+      const original = await readOriginalImageBytes(page, layer);
+      const png = original ?? await captureLayerRaster(page, layer, measureResult, captureOptions);
       await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
       continue;
     }
@@ -372,7 +373,8 @@ export async function convertSlide(
       };
       decisions.push(decision);
       options.onLayerDecision?.(decision);
-      const png = await captureLayerRaster(page, layer, measureResult, captureOptions);
+      const original = await readOriginalImageBytes(page, layer);
+      const png = original ?? await captureLayerRaster(page, layer, measureResult, captureOptions);
       await builder.appendPicture(png, boundsFromPx(layer.bounds.x, layer.bounds.y, layer.bounds.width, layer.bounds.height), `Raster ${layer.id}`);
       continue;
     }

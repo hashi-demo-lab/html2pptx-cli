@@ -159,6 +159,40 @@ async function screenshotLayer(
 }
 
 /**
+ * The ORIGINAL bytes behind an <img> layer, or null when the layer is not a
+ * simple image or the source cannot be read.
+ *
+ * Re-screenshotting an image the browser is already displaying costs quality
+ * (a resample of a resample) and, worse, produces slightly different bytes for
+ * every slide - so a backdrop repeated across 94 slides became 94 separate
+ * multi-megabyte media parts instead of one. Embedding the source directly is
+ * lossless and lets addImagePart's content dedupe collapse them to a single part.
+ */
+export async function readOriginalImageBytes(page: Page, layer: Layer): Promise<Buffer | null> {
+  if ((layer.tagName ?? '').toLowerCase() !== 'img') return null;
+  const selector = layer.sourceSelector;
+  if (!selector) return null;
+  const src = await page.evaluate((sel) => {
+    const el = document.querySelector(sel) as HTMLImageElement | null;
+    return el && el.tagName === 'IMG' ? el.currentSrc || el.src : null;
+  }, selector);
+  if (!src) return null;
+  const dataUri = /^data:image\/(png|jpe?g);base64,(.+)$/i.exec(src);
+  if (dataUri) return Buffer.from(dataUri[2], 'base64');
+  if (src.startsWith('file://')) {
+    try {
+      const { readFile } = await import('node:fs/promises');
+      const { fileURLToPath } = await import('node:url');
+      const path = fileURLToPath(src);
+      if (/\.(png|jpe?g)$/i.test(path)) return await readFile(path);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
  * Capture a layer region as PNG with measured text hidden (KTD14) at 2× scale.
  */
 export async function captureLayerRaster(

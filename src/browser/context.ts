@@ -24,6 +24,13 @@ export interface BrowserSessionOptions {
   channel?: LaunchOptions['channel'];
 }
 
+/**
+ * Device pixel ratio for all raster capture. 3x is ~260 DPI on a 13.333in slide.
+ * Do not lower this to control file size - embed <img> sources directly and
+ * deduplicate identical media parts instead, which costs no quality at all.
+ */
+const RASTER_DEVICE_SCALE = 3;
+
 export class BrowserSession {
   private browser: Browser | null = null;
   private context: BrowserContext | null = null;
@@ -56,7 +63,7 @@ export class BrowserSession {
         // text next to it. Capture at 3x (~260 DPI). This is a REAL high-DPI
         // render, unlike the previous nearest-neighbour upscale of a 1x crop,
         // which added file size without adding detail.
-        deviceScaleFactor: 3,
+        deviceScaleFactor: RASTER_DEVICE_SCALE,
         serviceWorkers: 'block',
       });
       this._page = await this.context.newPage();
