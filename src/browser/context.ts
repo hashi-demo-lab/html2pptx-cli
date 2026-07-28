@@ -99,7 +99,22 @@ export class BrowserSession {
 
       try {
         const filePath = fileURLToPath(url);
-        const resolved = await fs.realpath(filePath);
+        // A transient fs error here (EMFILE under subprocess load) is fatal to
+        // the whole convert: the abort fails the slide navigation, retries hit
+        // the same window, and the run dies leaving a stale output. Retry the
+        // realpath briefly before treating the file as unresolvable.
+        let resolved: string | undefined;
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            resolved = await fs.realpath(filePath);
+            break;
+          } catch (err) {
+            const code = (err as NodeJS.ErrnoException).code;
+            const transient = code !== 'ENOENT' && code !== 'EACCES';
+            if (!transient || attempt >= 2) throw err;
+            await new Promise((r) => setTimeout(r, 25 * (attempt + 1)));
+          }
+        }
         const relative = path.relative(root, resolved);
         if (relative.startsWith('..') || path.isAbsolute(relative)) {
           await route.abort('blockedbyclient');
