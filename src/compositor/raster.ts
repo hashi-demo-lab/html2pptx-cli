@@ -133,6 +133,12 @@ async function screenshotLayer(
         if (el === target) return;
         if (el.contains(target)) return;
         if (!target.contains(el) && !overlaps(el)) return;
+        // Backdrops (negative z-index, e.g. the baked slide background) paint
+        // BEHIND the target, so keeping them visible bakes the same pixels the
+        // browser shows under the layer. Hiding them photographed the layer on
+        // the white page instead, leaving a lighter band around raster chrome.
+        const z = parseInt(getComputedStyle(el).zIndex, 10);
+        if (!Number.isNaN(z) && z < 0) return;
         const htmlEl = el as HTMLElement;
         if (htmlEl.hasAttribute(restoreAttr)) return;
         htmlEl.setAttribute(restoreAttr, htmlEl.style.visibility);
