@@ -11,6 +11,7 @@ import {
   DEFAULT_PER_LAYER_TIMEOUT_MS,
   cropPngToBounds,
   diffNativeFragment,
+  normalizeCropSizes,
   withTimeout,
 } from '../../src/diff/per-layer.js';
 
@@ -100,6 +101,28 @@ describe('per-layer diff', () => {
     const result = compareLayerImages(a, b);
     expect(result.pass).toBe(false);
     expect(result.diffPixelRatio).toBe(1);
+  });
+
+  it('normalizeCropSizes downscales a deviceScaleFactor reference to candidate size', async () => {
+    // Browser reference cropped at DPR 3 vs native candidate at 1x: same content,
+    // 3x the pixels. After normalization the crops compare clean.
+    const reference = solidPng(150, 90, [10, 132, 255, 255]);
+    const candidate = solidPng(50, 30, [10, 132, 255, 255]);
+    const normalized = await normalizeCropSizes(reference, candidate);
+    const refMeta = await sharp(normalized.reference).metadata();
+    expect(refMeta.width).toBe(50);
+    expect(refMeta.height).toBe(30);
+    const result = compareLayerImages(normalized.reference, normalized.candidate);
+    expect(result.pass).toBe(true);
+    expect(result.diffPixelRatio).toBe(0);
+  });
+
+  it('normalizeCropSizes leaves equal-size crops untouched', async () => {
+    const a = solidPng(40, 20, [255, 0, 0, 255]);
+    const b = solidPng(40, 20, [0, 255, 0, 255]);
+    const normalized = await normalizeCropSizes(a, b);
+    expect(normalized.reference).toBe(a);
+    expect(normalized.candidate).toBe(b);
   });
 });
 
