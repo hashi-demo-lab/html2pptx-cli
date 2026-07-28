@@ -286,6 +286,7 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
       el: Element,
       styles: LayerStyles,
       pseudo?: '::before' | '::after',
+      typeHintOverride?: LayerTypeHint,
     ): void => {
       const cs = pseudo ? getComputedStyle(el, pseudo) : getComputedStyle(el);
       const bounds = pseudo
@@ -310,7 +311,7 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
         bounds,
         zIndex,
         paintOrder: paintOrder++,
-        typeHint: classifyType(styles),
+        typeHint: typeHintOverride ?? classifyType(styles),
         styles,
         tagName: pseudo ? `${el.tagName.toLowerCase()}${pseudo}` : el.tagName.toLowerCase(),
         path: pseudo ? `${cssPath(el)}${pseudo}` : cssPath(el),
@@ -363,6 +364,7 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
         // column heading, legend colour swatches. Returning without emitting them
         // dropped every one of those from the export, leaving bullet lists with no
         // bullets and legends with no colour keys. Emit them as their own layers.
+        let droppedInFlowPseudo = false;
         for (const pseudo of ['::before', '::after'] as const) {
           // ignoreExclusionHiding: the text stage sets visibility:hidden on every
           // measured text element, and a pseudo inherits it - without this the
@@ -376,8 +378,26 @@ export async function decomposeLayers(page: Page, options: DecomposeOptions = {}
           // the marker across its own text (the rule before a column heading).
           // Absolute markers (list bullets, accent squares) resolve exactly.
           const pseudoPosition = getComputedStyle(el, pseudo).position;
-          if (pseudoPosition !== 'absolute' && pseudoPosition !== 'fixed') continue;
+          if (pseudoPosition !== 'absolute' && pseudoPosition !== 'fixed') {
+            droppedInFlowPseudo = true;
+            continue;
+          }
           emitLayer(el, pseudoStyles, pseudo);
+        }
+        // An in-flow marker (a flex kicker square, the hairline rule that fills
+        // the rest of the row) has no derivable box of its own, so it cannot be
+        // emitted as a shape — but skipping it entirely erased the ink from the
+        // export. Raster the leaf's whole box instead: text is already excluded
+        // from rasters, so the capture carries exactly the decorative pixels.
+        // Chrome-less leaves only; a filled or shadowed leaf already painted its
+        // box natively above and a raster on top would double-paint it.
+        if (
+          droppedInFlowPseudo &&
+          leafStyles &&
+          !hasVisualFill(leafStyles) &&
+          !hasVisualShadow(leafStyles)
+        ) {
+          emitLayer(el, leafStyles, undefined, 'complex');
         }
         return;
       }

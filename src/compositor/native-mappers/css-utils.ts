@@ -165,6 +165,11 @@ export interface ParsedBoxShadow {
   color: { r: number; g: number; b: number; alpha: number };
 }
 
+export interface ParsedRingShadow {
+  widthPx: number;
+  color: { r: number; g: number; b: number; alpha: number };
+}
+
 /** A length token in a box-shadow layer: an optionally-signed px value (or bare 0). */
 const SHADOW_LENGTH_RE = /^-?(?:[\d.]+px|0)$/;
 
@@ -247,4 +252,39 @@ export function parseBoxShadow(boxShadow: string): ParsedBoxShadow | null {
     (layer) => layer.offsetX !== 0 || layer.offsetY !== 0 || layer.blur !== 0,
   );
   return visible ?? layers[0];
+}
+
+/**
+ * Detect a hairline "ring" layer (`[inset] 0 0 0 Npx color`) in a box-shadow.
+ *
+ * Elevation tokens draw a card's outline as a spread-only shadow ring instead
+ * of a CSS border, and inset rings (`inset 0 0 0 1px accent`) outline accent
+ * chips. parseBoxShadow deliberately skips these when picking the drop-shadow
+ * layer, and a:outerShdw cannot express them — so every ring-outlined card
+ * exported as an edgeless fill and its hairline vanished. The stroke is the
+ * PowerPoint-native equivalent: callers map the ring to a:ln on the shape.
+ * At hairline widths the inside/outside distinction of an inset ring is
+ * invisible, so both forms map to the same centred stroke.
+ */
+export function parseRingShadow(boxShadow: string): ParsedRingShadow | null {
+  if (!boxShadow || boxShadow === 'none') return null;
+
+  for (const layer of splitTopLevelCommas(boxShadow)) {
+    const trimmed = layer.trim();
+    if (!trimmed) continue;
+
+    const tokens = splitShadowTokens(trimmed).filter((t) => t !== 'inset');
+    const colorToken = tokens.find((t) => !SHADOW_LENGTH_RE.test(t));
+    const lengths = tokens.filter((t) => SHADOW_LENGTH_RE.test(t)).map(parseShadowLength);
+    if (lengths.length < 4) continue;
+
+    const [offsetX, offsetY, blur, spread] = lengths;
+    if (offsetX !== 0 || offsetY !== 0 || blur !== 0 || spread <= 0) continue;
+
+    const color = parseCssColor(colorToken ?? '');
+    if (color.alpha < 0.02) continue;
+    return { widthPx: spread, color };
+  }
+
+  return null;
 }

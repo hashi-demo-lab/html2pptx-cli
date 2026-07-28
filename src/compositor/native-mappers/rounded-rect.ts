@@ -3,7 +3,7 @@ import { boundsFromPx } from '../../pptx/sp-tree.js';
 import { buildSolidRoundRect } from '../../pptx/shapes.js';
 import { parseCssColor } from '../../text/textbox.js';
 import type { Layer } from '../layer.js';
-import { borderRadiusToCornerAdj, maxBorderRadiusPx } from './css-utils.js';
+import { borderRadiusToCornerAdj, maxBorderRadiusPx, parseRingShadow } from './css-utils.js';
 
 /**
  * Build the thin bar for a single-side accent border (callout pattern:
@@ -50,6 +50,11 @@ export function tryRoundedRectMapper(layer: Layer, shapeId: number): XElement | 
     ? parseCssColor(layer.styles.borderColor)
     : null;
 
+  // A CSS border maps to the stroke directly. Without one, a hairline shadow
+  // ring (`[inset] 0 0 0 1px c` in the elevation tokens) IS the card's outline
+  // — a:outerShdw can't express it, so carry it as the stroke instead.
+  const ring = border ? null : parseRingShadow(layer.styles.boxShadow);
+
   return buildSolidRoundRect(shapeId, bounds, { r, g, b }, {
     name: `Layer ${layer.id}`,
     // Pass 0 through: omitting it means "use the preset default", not "square".
@@ -61,6 +66,12 @@ export function tryRoundedRectMapper(layer: Layer, shapeId: number): XElement | 
         widthPx: layer.styles.borderWidthPx as number,
         alpha: border.alpha < 1 ? border.alpha : undefined,
       }
-      : undefined,
+      : ring
+        ? {
+          color: { r: ring.color.r, g: ring.color.g, b: ring.color.b },
+          widthPx: ring.widthPx,
+          alpha: ring.color.alpha < 1 ? ring.color.alpha : undefined,
+        }
+        : undefined,
   });
 }

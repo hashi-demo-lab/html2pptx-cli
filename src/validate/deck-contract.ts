@@ -294,9 +294,13 @@ async function validateDeckContractInner(htmlPath: string): Promise<DeckContract
   rejectInlineEventHandlers($);
 
   const sanitizedHtml = sanitizeDeckHtml(html);
+  // Keyed by PID: concurrent converts of the same deck previously shared one
+  // sanitized path, so whichever process finished first deleted the file the
+  // other was still navigating — its next slide load then died on the file
+  // sandbox (net::ERR_BLOCKED_BY_CLIENT) and the stale output survived.
   const sanitizedHtmlPath = path.join(
     inputDir,
-    `.html2pptx-sanitized-${path.basename(resolved)}`,
+    `.html2pptx-sanitized-${process.pid}-${path.basename(resolved)}`,
   );
   await fs.writeFile(sanitizedHtmlPath, sanitizedHtml, 'utf8');
 

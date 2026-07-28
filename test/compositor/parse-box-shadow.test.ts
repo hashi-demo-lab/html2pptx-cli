@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseBoxShadow } from '../../src/compositor/native-mappers/css-utils.js';
+import { parseBoxShadow, parseRingShadow } from '../../src/compositor/native-mappers/css-utils.js';
 
 describe('parseBoxShadow', () => {
   it('returns null for none / empty', () => {
@@ -80,5 +80,42 @@ describe('parseBoxShadow', () => {
     expect(shadow!.offsetY).toBe(2);
     expect(shadow!.blur).toBe(8);
     expect(shadow!.color).toEqual({ r: 16, g: 24, b: 40, alpha: 1 });
+  });
+});
+
+describe('parseRingShadow', () => {
+  it('returns null for none / empty / drop-only shadows', () => {
+    expect(parseRingShadow('none')).toBeNull();
+    expect(parseRingShadow('')).toBeNull();
+    expect(parseRingShadow('0 2px 6px rgba(0,0,0,.3)')).toBeNull();
+    expect(parseRingShadow('0px 2px 10px -4px rgba(16,24,40,.12)')).toBeNull();
+  });
+
+  it('finds the hairline ring in a multi-layer elevation token', () => {
+    const ring = parseRingShadow(
+      '0 0 0 1px rgba(22,22,22,.05), 0 2px 6px -2px rgba(16,24,40,.08), 0 16px 28px -16px rgba(16,24,40,.20)',
+    );
+    expect(ring).not.toBeNull();
+    expect(ring!.widthPx).toBe(1);
+    expect(ring!.color).toEqual({ r: 22, g: 22, b: 22, alpha: 0.05 });
+  });
+
+  it('finds an inset ring (accent chip outline)', () => {
+    const ring = parseRingShadow('inset 0 0 0 1px rgb(208, 226, 255)');
+    expect(ring).not.toBeNull();
+    expect(ring!.widthPx).toBe(1);
+    expect(ring!.color).toEqual({ r: 208, g: 226, b: 255, alpha: 1 });
+  });
+
+  it('parses the computed-style order (color first, inset last)', () => {
+    const ring = parseRingShadow('rgba(22, 22, 22, 0.05) 0px 0px 0px 1px inset');
+    expect(ring).not.toBeNull();
+    expect(ring!.widthPx).toBe(1);
+    expect(ring!.color.alpha).toBeCloseTo(0.05, 5);
+  });
+
+  it('rejects negative-spread and blurred layers', () => {
+    expect(parseRingShadow('0 0 0 -1px rgba(0,0,0,.5)')).toBeNull();
+    expect(parseRingShadow('0 0 4px 1px rgba(0,0,0,.5)')).toBeNull();
   });
 });
