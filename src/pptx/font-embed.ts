@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * OOXML font embedding for PPTX output.
@@ -67,17 +68,24 @@ export const IBM_PLEX_FONT_FACES: readonly FontFaceSpec[] = [
   },
 ];
 
+/** Package root (two levels up from src/pptx or dist/pptx). */
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
 /**
  * Candidate directories that hold the deck TTFs, in priority order. The fonts
- * ship with the fixture; resolution is relative to the current working directory
- * (the repo root for both `html2pptx convert` and the test runner) so embedding
- * stays self-contained without threading a font path through the convert pipeline.
+ * ship with the fixture. Resolution MUST NOT depend only on the current working
+ * directory: converts launched from a deck repo silently found no fonts and
+ * emitted a pptx with no embedded font parts, while the identical command run
+ * from this repo embedded all five — ~450KB of size and every glyph metric
+ * flapping on nothing but cwd. The package-root candidate keeps embedding
+ * working from any cwd; the cwd candidate stays for explicit local overrides.
  */
 function fontDirCandidates(): string[] {
   const cwd = process.cwd();
   return [
     process.env.HTML2PPTX_FONT_DIR,
     path.join(cwd, 'fixtures', 'sample-deck', 'fonts'),
+    path.join(PACKAGE_ROOT, 'fixtures', 'sample-deck', 'fonts'),
   ].filter((d): d is string => Boolean(d));
 }
 
